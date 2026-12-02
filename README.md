@@ -22,3 +22,9 @@ Tool for installing and loading entire PSP firmware and CFW on Memory Stick.
 
 - Supports `Adrenaline` only. Latest version is needed for Time Machine support in Epinephrine.
 - It installs files needed to boot into ARK-5, Epinephrine or the older TN-V2 CEF from either ARK-5 or Epinephrine.
+
+## Building
+
+The LME reboot payloads require a psp-cfw-sdk with the BootLoadEx LME decoder
+tag check and cache-flush fixes. Rebuild and install the SDK before building
+TimeMachine.

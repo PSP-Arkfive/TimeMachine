@@ -22,15 +22,16 @@ RebootexConfigPRO conf;
 
 static int LoadTargetReboot(void *destination, unsigned int capacity, void *source, unsigned int unknown)
 {
-    int size = copyTargetReboot(destination, capacity);
-    if (size < 0)
-        return size;
+    if (!targetRebootFits(destination, capacity))
+        return -1;
+    memset((void *)destination, 0, capacity);
+    memcpy((void *)destination, target_reboot, target_reboot_size);
     memset((void *)REBOOTEX_CONFIG, 0, sizeof(conf));
     memcpy((void *)REBOOTEX_CONFIG, &conf, sizeof(conf));
     memset((void *)REBOOTEX_CONFIG_ISO_PATH, 0, REBOOTEX_CONFIG_ISO_PATH_MAXSIZE);
     if (sceKernelGzipDecompress((unsigned char *)REBOOTEX_TEXT, REBOOTEX_MAX_SIZE, rebootex, NULL) < 0)
         return -1;
-    return size;
+    return target_reboot_size;
 }
 
 int module_start(SceSize args, void *argp)
@@ -42,11 +43,11 @@ int module_start(SceSize args, void *argp)
     if (loadTargetReboot() < 0)
         return -1;
     sctrlHENSetLoadRebootOverrideHandler(LoadTargetReboot);
-
     return 0;
 }
 
 int module_stop(void)
 {
-    return 0;
+    sctrlHENSetLoadRebootOverrideHandler(NULL);
+    return releaseTargetReboot();
 }

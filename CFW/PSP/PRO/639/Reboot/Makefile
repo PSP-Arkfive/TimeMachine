@@ -7,7 +7,7 @@ OBJS = \
 	main.o \
 	
 all: $(TARGET).prx
-main.o: ../Rebootex/rebootex.h
+main.o: ../Rebootex/rebootex.h ../../../Common/target_reboot.h
 
 INCDIR = $(PROCOMMONDIR) ../Rebootex
 TM_FIRMWARE = 639

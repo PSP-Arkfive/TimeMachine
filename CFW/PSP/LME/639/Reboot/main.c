@@ -18,15 +18,19 @@
 #include "../../../Common/target_reboot.h"
 PSP_MODULE_INFO("Reboot639LME", PSP_MODULE_KERNEL | PSP_MODULE_SINGLE_START | PSP_MODULE_SINGLE_LOAD, 1, 0);
 
-int LoadReboot(void * arg1, unsigned int arg2, void * arg3, unsigned int arg4)
+int LoadReboot(void * destination, unsigned int capacity, void * source, unsigned int unknown)
 {
+    if (!targetRebootFits(destination, capacity))
+        return -1;
+    memset((void *)destination, 0, capacity);
+    memcpy((void *)destination, target_reboot, target_reboot_size);
     //reset reboot flags
 	memset((char *)REBOOTEX_CONFIG, 0, sizeof(RebootexConfigLME));
 
     if (sceKernelGzipDecompress((unsigned char *)REBOOTEX_TEXT, REBOOTEX_MAX_SIZE, rebootex, NULL) < 0)
         return -1;
 
-    return copyTargetReboot(arg1, arg2);
+    return target_reboot_size;
 }
 
 int module_start(SceSize args, void *argp)
@@ -36,11 +40,11 @@ int module_start(SceSize args, void *argp)
         return -1;
 
     sctrlHENSetLoadRebootOverrideHandler(LoadReboot);
-
     return 0;
 }
 
 int module_stop(void)
 {
-    return 0;
+    sctrlHENSetLoadRebootOverrideHandler(NULL);
+    return releaseTargetReboot();
 }
