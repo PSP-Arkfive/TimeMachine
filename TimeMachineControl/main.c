@@ -5,12 +5,14 @@
 
 #include <pspkernel.h>
 #include <pspsysevent.h>
+#include <pspsyscon.h>
 #include <psputilsforkernel.h>
 #include <pspthreadman_kernel.h>
 #include <pspsysmem_kernel.h>
 
 #include <systemctrl.h>
 #include <cfwmacros.h>
+#include <psppayloadex.h>
 
 #include "flashemu.h"
 
@@ -18,6 +20,9 @@ PSP_MODULE_INFO("TimeMachine_Control", PSP_MODULE_KERNEL | PSP_MODULE_SINGLE_STA
 
 int psp_model = 0;
 char *tm_path = NULL;
+
+// TODO: sdk
+int sceSysconWriteScratchPad(int dest, void *src, int size);
 
 int SysEventHandler(int eventId, char *eventName, void *param, int *result);
 
@@ -55,7 +60,18 @@ int OnModuleStart(SceModule *mod)
     }
     else if (strcmp(moduleName, "sceMediaSync") == 0)
     {
-        MAKE_DUMMY_FUNCTION_RETURN_0(mod->text_addr + 0x135c);
+        u32 address = mod->text_addr + 0x135c;
+        if (!strncmp(tm_path, "ms0:/TM/620", 11) ||
+            !strncmp(tm_path, "ms0:/TM/639", 11)) {
+            static const u32 signature[] = {
+                0x27bdfe60, 0x3c037361, 0x3c052f3a, 0x3c09002f,
+                0x34686c66, 0x34a73068, 0x3526646b, 0x27a40170
+            };
+            address = findTargetFunction(mod, signature, sizeof(signature) / sizeof(signature[0]));
+            if (!address)
+                return -1;
+        }
+        MAKE_DUMMY_FUNCTION_RETURN_0(address);
         ClearCaches();
     }
 
@@ -70,7 +86,8 @@ int module_start(SceSize args, void *argp)
 
     tm_path = getTmPath();
     psp_model = sceKernelGetModel();
-    InstallFlashEmu();
+    if (InstallFlashEmu() < 0)
+        return -1;
     previous = sctrlHENSetStartModuleHandler(OnModuleStart);
     ClearCaches();
 
@@ -89,5 +106,15 @@ int SysEventHandler(int eventId, char *eventName, void *param, int *result)
 {
     if (eventId == 0x10009) // resume
         msNotReady = 1;
+    else if (eventId == 0x400 || eventId == 0x4000) // sleep
+    {
+        char* (*getCfwName)() = (char* (*)())sctrlHENFindFunction("TimeMachine_Helper", "TimeMachineHelper", 0x4E5C764A);
+        if (getCfwName){
+            char* cfw_name = getCfwName();
+            unsigned int fw_ver = sceKernelDevkitVersion();
+            sceSysconWriteScratchPad(SYSCON_SCRATCHPAD_RESUME_FW_ADDR, &fw_ver, sizeof(fw_ver));
+            sceSysconWriteScratchPad(SYSCON_SCRATCHPAD_RESUME_CFW_ADDR, cfw_name, sizeof(unsigned int));
+        }
+    }
     return 0;
 }
