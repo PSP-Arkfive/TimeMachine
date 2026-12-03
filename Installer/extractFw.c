@@ -13,9 +13,10 @@
 #include <kubridge.h>
 #include <systemctrl.h>
 #include "menu_items.h"
+#include "psar_table.h"
 #include "updater.h"
 
-static char flash_table[14][0x4000];
+static char flash_table[14][PSAR_MODEL_TABLE_SIZE];
 static int flash_table_size[14];
 static u8 *g_dataPSAR;
 static u8 *g_dataOut;
@@ -157,13 +158,15 @@ static const struct {
 	const char *go_updater;
 	const char *archive;
 	int needs_reboot;
+	// Older PSARs use IDs 00010 and up for files, not model tables.
+	int max_table_id;
 } firmware_files[] = {
-	[TARGET_661_PRO] = { "6.61", "661.PBP", "661GO.PBP", "FLASH661.PRO", 0 },
-	[TARGET_661_LME] = { "6.61", "661.PBP", "661GO.PBP", "FLASH661.LME", 0 },
-	[TARGET_620_PRO] = { "6.20", "620.PBP", "620GO.PBP", "FLASH620.PRO", 1 },
-	[TARGET_620_LME] = { "6.20", "620.PBP", "620GO.PBP", "FLASH620.LME", 1 },
-	[TARGET_639_PRO] = { "6.39", "639.PBP", "639GO.PBP", "FLASH639.PRO", 1 },
-	[TARGET_639_LME] = { "6.39", "639.PBP", "639GO.PBP", "FLASH639.LME", 1 },
+	[TARGET_661_PRO] = { "6.61", "661.PBP", "661GO.PBP", "FLASH661.PRO", 0, 11 },
+	[TARGET_661_LME] = { "6.61", "661.PBP", "661GO.PBP", "FLASH661.LME", 0, 11 },
+	[TARGET_620_PRO] = { "6.20", "620.PBP", "620GO.PBP", "FLASH620.PRO", 1, 9 },
+	[TARGET_620_LME] = { "6.20", "620.PBP", "620GO.PBP", "FLASH620.LME", 1, 9 },
+	[TARGET_639_PRO] = { "6.39", "639.PBP", "639GO.PBP", "FLASH639.PRO", 1, 9 },
+	[TARGET_639_LME] = { "6.39", "639.PBP", "639GO.PBP", "FLASH639.LME", 1, 9 },
 };
 
 
@@ -180,38 +183,6 @@ int is5Dnum(char *str) {
 
     return 1;
 }
-
-
-static int FindTablePath(char *table, int table_size, char *number, char *szOut) {
-    int i, j, k;
-    for (i = 0; i < table_size - 5; i++) {
-        if (strncmp(number, table+i, 5) == 0) {
-            for (j = 0, k = 0; i + j + 6 < table_size && k < 126; j++, k++) {
-                if (table[i+j+6] < 0x20) {
-                    szOut[k] = 0;
-                    break;
-                }
-
-                if (table[i+5] == '|' && strncmp(table+i+6, "flash", 5) == 0 && j == 6) {
-                    szOut[6] = ':';
-                    szOut[7] = '/';
-                    k++;
-                } else if (table[i+5] == '|' && strncmp(table+i+6, "ipl", 3) == 0 && j == 3) {
-                    szOut[3] = ':';
-                    szOut[4] = '/';
-                    k++;
-                } else
-                {
-                    szOut[k] = table[i+j+6];
-                }
-            }
-            return i + j + 6 < table_size && k < 126;
-        }
-    }
-
-    return 0;
-}
-
 
 
 static int FindTablePath150(const char *table, int size, const char *number, char *out)
@@ -480,9 +451,11 @@ static int ExtractPrxs(int cbFile, SceUID fd)
 
             if (is5Dnum(name)) {
                 int num = atoi(name);
+                enum PsarEntryType entry = ResolvePsarEntry(
+                    num, firmware_files[selected_firmware].max_table_id,
+                    flash_table, flash_table_size, name);
 
-                // Files from 01g-11g
-                if (num >= 1 && num <= 11) {
+                if (entry == PSAR_ENTRY_TABLE) {
                     u32 table_input_header = 0;
                     u32 table_input_tag = 0;
                     if (cbExpanded >= (int)sizeof(table_input_header))
@@ -533,19 +506,7 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                     memcpy(flash_table[num], g_dataOut2, flash_table_size[num]);
                     continue;
                 } else {
-                    if (num > 12) {
-                        int found = 0;
-
-                        int i;
-                        for (i = 1; i <= 11; i++) {
-                            if (flash_table_size[i] > 0) {
-                                found = FindTablePath(flash_table[i], flash_table_size[i], name, name);
-                                if (found)
-                                    break;
-                            }
-                        }
-
-                        if (found) {
+                    if (entry == PSAR_ENTRY_FILE) {
                             if (strncmp(name, "flash0", 6) == 0) {
 								snprintf(szDataPath, sizeof(szDataPath), "%s/%s", TM_PATH[selected_firmware], name + 8);
 
@@ -663,10 +624,10 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                                     WriteFile(iplpath, g_dataOut2, cbExpanded);
                                 }
                             }
-						} else {
-                            continue;
-                        }
                     } else {
+                        if (num >= 10 && num <= 12 &&
+                            firmware_files[selected_firmware].max_table_id == 9)
+                            return failExtractPrxs("Could not resolve firmware entry", num);
                         continue;
                     }
                 }
