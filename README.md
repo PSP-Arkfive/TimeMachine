@@ -28,3 +28,5 @@ Tool for installing and loading entire PSP firmware and CFW on Memory Stick.
 The LME reboot payloads require a psp-cfw-sdk with the BootLoadEx LME decoder
 tag check and cache-flush fixes. Rebuild and install the SDK before building
 TimeMachine.
+The build downloads the latest CustomIPL release for the 6.20/6.39 MS IPL
+packages and requires network access, `curl` and `unzip`.

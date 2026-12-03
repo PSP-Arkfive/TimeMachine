@@ -14,6 +14,7 @@
 #include <systemctrl.h>
 #include "menu_items.h"
 #include "psar_table.h"
+#include "cipl_package.h"
 #include "updater.h"
 
 static char flash_table[14][PSAR_MODEL_TABLE_SIZE];
@@ -157,16 +158,17 @@ static const struct {
 	const char *updater;
 	const char *go_updater;
 	const char *archive;
+	const char *cipl_archive;
 	int needs_reboot;
 	// Older PSARs use IDs 00010 and up for files, not model tables.
 	int max_table_id;
 } firmware_files[] = {
-	[TARGET_661_PRO] = { "6.61", "661.PBP", "661GO.PBP", "FLASH661.PRO", 0, 11 },
-	[TARGET_661_LME] = { "6.61", "661.PBP", "661GO.PBP", "FLASH661.LME", 0, 11 },
-	[TARGET_620_PRO] = { "6.20", "620.PBP", "620GO.PBP", "FLASH620.PRO", 1, 9 },
-	[TARGET_620_LME] = { "6.20", "620.PBP", "620GO.PBP", "FLASH620.LME", 1, 9 },
-	[TARGET_639_PRO] = { "6.39", "639.PBP", "639GO.PBP", "FLASH639.PRO", 1, 9 },
-	[TARGET_639_LME] = { "6.39", "639.PBP", "639GO.PBP", "FLASH639.LME", 1, 9 },
+	[TARGET_661_PRO] = { "6.61", "661.PBP", "661GO.PBP", "FLASH661.PRO", NULL, 0, 11 },
+	[TARGET_661_LME] = { "6.61", "661.PBP", "661GO.PBP", "FLASH661.LME", NULL, 0, 11 },
+	[TARGET_620_PRO] = { "6.20", "620.PBP", "620GO.PBP", "FLASH620.PRO", "CIPL620.PRO", 1, 9 },
+	[TARGET_620_LME] = { "6.20", "620.PBP", "620GO.PBP", "FLASH620.LME", "CIPL620.LME", 1, 9 },
+	[TARGET_639_PRO] = { "6.39", "639.PBP", "639GO.PBP", "FLASH639.PRO", "CIPL639.PRO", 1, 9 },
+	[TARGET_639_LME] = { "6.39", "639.PBP", "639GO.PBP", "FLASH639.LME", "CIPL639.LME", 1, 9 },
 };
 
 
@@ -267,70 +269,7 @@ static int tmFileIndex(const char *name)
     return -1;
 }
 
-static int extractArchive(const char *archive, const char *dest_path,
-                          int tm_package, int progress_start, int progress_end)
-{
-    unsigned char buf[16 * 1024];
-    SceUID fdr = sceIoOpen(archive, PSP_O_RDONLY, 0);
-    if (fdr < 0)
-        return -1;
-    int result = -1, filecount;
-    unsigned int found = 0;
-    SceOff total = sceIoLseek(fdr, 0, PSP_SEEK_END);
-    if (total <= 0 || sceIoLseek(fdr, 0, PSP_SEEK_SET) != 0 ||
-        sceIoRead(fdr, &filecount, sizeof(filecount)) != sizeof(filecount) || filecount < 0)
-        goto done;
-    for (int i = 0; i < filecount; i++) {
-        int filesize;
-        unsigned char namelen;
-        char filename[256], filepath[384];
-        if (sceIoRead(fdr, &filesize, sizeof(filesize)) != sizeof(filesize) || filesize < 0 ||
-            sceIoRead(fdr, &namelen, sizeof(namelen)) != sizeof(namelen) || namelen == 0 ||
-            sceIoRead(fdr, filename, namelen) != namelen || memchr(filename, '\0', namelen))
-            goto done;
-        filename[namelen] = '\0';
-        SceOff position = sceIoLseek(fdr, 0, PSP_SEEK_CUR);
-        if (position < 0 || position > total || filesize > total - position)
-            goto done;
-        int index = tm_package ? tmFileIndex(filename) : 0;
-        if (index < 0) {
-            if (sceIoLseek(fdr, filesize, PSP_SEEK_CUR) != position + filesize)
-                goto done;
-        } else {
-            if ((tm_package && (filesize == 0 || (found & (1U << index)))) ||
-                strstr(filename, "..") ||
-                snprintf(filepath, sizeof(filepath), "%s/%s", dest_path,
-                         filename[0] == '/' ? filename + 1 : filename) >= sizeof(filepath))
-                goto done;
-            SceUID fdw = sceIoOpen(filepath, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
-            if (fdw < 0)
-                goto done;
-            int remaining = filesize;
-            while (remaining > 0) {
-                int amount = remaining < sizeof(buf) ? remaining : sizeof(buf);
-                int read = sceIoRead(fdr, buf, amount);
-                if (read <= 0 || sceIoWrite(fdw, buf, read) != read)
-                    break;
-                remaining -= read;
-                scePowerTick(0);
-            }
-            int close_result = sceIoClose(fdw);
-            if (remaining != 0 || close_result < 0)
-                goto done;
-            if (tm_package)
-                found |= 1U << index;
-        }
-        position = sceIoLseek(fdr, 0, PSP_SEEK_CUR);
-        if (position < 0)
-            goto done;
-        SetInstallProgress(progress_start + (int)((progress_end - progress_start) * position / total));
-    }
-    if (!tm_package || found == (1U << TM_PSP_FILE_COUNT) - 1)
-        result = 0;
-done:
-    sceIoClose(fdr);
-    return result;
-}
+#include "extract_archive.h"
 
 static int InstallUsbDevice(void)
 {
@@ -824,12 +763,21 @@ int ExtractFirmware(void)
 	snprintf(extractText, sizeof(extractText), "Extracting %s", firmware_files[selected_firmware].archive);
 	vlfGuiSetText(et, extractText);
 	sceIoChdir(boot_path);
-    if (extractArchive(firmware_files[selected_firmware].archive, TM_PATH[selected_firmware], 0, 85, 93) < 0) {
+    if (extractArchive(firmware_files[selected_firmware].archive, TM_PATH[selected_firmware], ARCHIVE_CFW, model, 85, 91) < 0) {
         vlfGuiMessageDialog("Failed to extract the CFW package.", 1);
         return -1;
     }
+    const char *cipl_archive = firmware_files[selected_firmware].cipl_archive;
+    if (cipl_archive) {
+        vlfGuiSetText(et, "Installing Memory Stick IPL...");
+        if (extractArchive(cipl_archive, TM_PATH[selected_firmware], ARCHIVE_CIPL, model, 91, 96) < 0) {
+            snprintf(firmware_extract_error, sizeof(firmware_extract_error),
+                     "%s missing required IPL files or extraction failed", cipl_archive);
+            return -1;
+        }
+    }
     vlfGuiSetText(et, "Installing Time Machine modules...");
-    if (extractArchive("TM.PKG", "ms0:", 1, 93, 99) < 0) {
+    if (extractArchive("TM.PKG", "ms0:", ARCHIVE_TM, model, cipl_archive ? 96 : 91, 99) < 0) {
         vlfGuiMessageDialog("TM.PKG is missing required modules or could not be extracted.", 1);
         return -1;
     }
