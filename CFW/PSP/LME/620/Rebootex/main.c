@@ -31,6 +31,7 @@ BootLoadExConfig bleconfig = {
     },
     .UnpackBootConfig = &UnpackBootConfigLMEPSP,
     .extraPRXDecrypt = &LMEPRXDecrypt,
+    .seed_key = seed_key_620,
 };
 
 // Entry Point

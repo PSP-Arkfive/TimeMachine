@@ -24,6 +24,7 @@ BootLoadExConfig bleconfig = {
         .FatClose = &MsFatClose,
     },
     .UnpackBootConfig = &UnpackBootConfigPROPSP,
+    .seed_key = seed_key_639,
 };
 
 // Entry Point

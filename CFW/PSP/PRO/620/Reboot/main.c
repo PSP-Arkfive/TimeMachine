@@ -39,7 +39,7 @@ int module_start(SceSize args, void *argp)
     conf.magic = REBOOTEX_CONFIG_MAGIC_PRO;
 	conf.psp_model = sceKernelGetModel();
 	conf.rebootex_size = size_rebootex;
-    conf.psp_fw_version = 0x06020010;
+    conf.psp_fw_version = FW_620;
     if (loadTargetReboot() < 0)
         return -1;
     sctrlHENSetLoadRebootOverrideHandler(LoadTargetReboot);
