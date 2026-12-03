@@ -23,6 +23,10 @@ char* pspTimeMachineGetPath(){
     return "ms0:" TM_TARGET_DIR;
 }
 
+char* pspTimeMachineGetName(){
+    return TM_CFW;
+}
+
 int module_start(SceSize args, void *argp)
 {
     sctrlHENSetRebootexOverride(rebootex, size_rebootex);

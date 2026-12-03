@@ -14,11 +14,18 @@
 
 #include <rebootex.h>
 
+
+#define TM_CFW "PRO"
+
 PSP_MODULE_INFO("TimeMachine_Helper", PSP_MODULE_KERNEL | PSP_MODULE_SINGLE_START | PSP_MODULE_SINGLE_LOAD | PSP_MODULE_NO_STOP, 1, 0);
 
 
 char* pspTimeMachineGetPath(){
     return "ms0:/TM/661PRO";
+}
+
+char* pspTimeMachineGetName(){
+    return TM_CFW;
 }
 
 int module_start(SceSize args, void *argp)

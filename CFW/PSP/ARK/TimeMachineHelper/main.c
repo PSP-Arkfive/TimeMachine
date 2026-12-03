@@ -22,6 +22,10 @@ char* pspTimeMachineGetPath(){
     return ARK_DC_PATH;
 }
 
+char* pspTimeMachineGetName(){
+    return "ARK";
+}
+
 int module_start(SceSize args, void *argp)
 {
     if (size_rebootbuffer_ms_psp == 0) return -1;

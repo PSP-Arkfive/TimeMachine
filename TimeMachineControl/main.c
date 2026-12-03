@@ -5,12 +5,14 @@
 
 #include <pspkernel.h>
 #include <pspsysevent.h>
+#include <pspsyscon.h>
 #include <psputilsforkernel.h>
 #include <pspthreadman_kernel.h>
 #include <pspsysmem_kernel.h>
 
 #include <systemctrl.h>
 #include <cfwmacros.h>
+#include <psppayloadex.h>
 
 #include "flashemu.h"
 
@@ -18,6 +20,9 @@ PSP_MODULE_INFO("TimeMachine_Control", PSP_MODULE_KERNEL | PSP_MODULE_SINGLE_STA
 
 int psp_model = 0;
 char *tm_path = NULL;
+
+// TODO: sdk
+int sceSysconWriteScratchPad(int dest, void *src, int size);
 
 int SysEventHandler(int eventId, char *eventName, void *param, int *result);
 
@@ -101,5 +106,15 @@ int SysEventHandler(int eventId, char *eventName, void *param, int *result)
 {
     if (eventId == 0x10009) // resume
         msNotReady = 1;
+    else if (eventId == 0x400 || eventId == 0x4000) // sleep
+    {
+        char* (*getCfwName)() = (char* (*)())sctrlHENFindFunction("TimeMachine_Helper", "TimeMachineHelper", 0x4E5C764A);
+        if (getCfwName){
+            char* cfw_name = getCfwName();
+            unsigned int fw_ver = sceKernelDevkitVersion();
+            sceSysconWriteScratchPad(SYSCON_SCRATCHPAD_RESUME_FW_ADDR, &fw_ver, sizeof(fw_ver));
+            sceSysconWriteScratchPad(SYSCON_SCRATCHPAD_RESUME_CFW_ADDR, cfw_name, sizeof(unsigned int));
+        }
+    }
     return 0;
 }
