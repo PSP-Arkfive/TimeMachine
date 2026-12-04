@@ -23,6 +23,7 @@ extern char *tm_path;
 int InstallFlashEmu();
 int UninstallFlashEmu();
 void PrepareRebootFlashEmu();
+int tmUsesSignatureScan(void);
 u32 findTargetFunction(SceModule *mod, const u32 *signature, unsigned int words);
 
 #endif

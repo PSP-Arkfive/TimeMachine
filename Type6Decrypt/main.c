@@ -51,11 +51,59 @@ static const u8 keys638_k4[0x10] = {
 	0xD4, 0x22, 0xD0, 0x4F, 0xAB, 0x5F, 0x0A, 0x31
 };
 
+static const u8 keys500_0[0x10] = {
+	0xEB, 0x1B, 0x53, 0x0B, 0x62, 0x49, 0x32, 0x58,
+	0x1F, 0x83, 0x0A, 0xF4, 0x99, 0x3D, 0x75, 0xD0
+};
+
+static const u8 keys500_1[0x10] = {
+	0xBA, 0xE2, 0xA3, 0x12, 0x07, 0xFF, 0x04, 0x1B,
+	0x64, 0xA5, 0x11, 0x85, 0xF7, 0x2F, 0x99, 0x5B
+};
+
+static const u8 keys500_2[0x10] = {
+	0x2C, 0x8E, 0xAF, 0x1D, 0xFF, 0x79, 0x73, 0x1A,
+	0xAD, 0x96, 0xAB, 0x09, 0xEA, 0x35, 0x59, 0x8B
+};
+
+static const u8 keys505_0[0x10] = {
+	0x2E, 0x8E, 0x97, 0xA2, 0x85, 0x42, 0x70, 0x73,
+	0x18, 0xDA, 0xA0, 0x8A, 0xF8, 0x62, 0xA2, 0xB0
+};
+
+static const u8 keys505_1[0x10] = {
+	0x58, 0x2A, 0x4C, 0x69, 0x19, 0x7B, 0x83, 0x3D,
+	0xD2, 0x61, 0x61, 0xFE, 0x14, 0xEE, 0xAA, 0x11
+};
+
+static const u8 keys505_k2[0x10] = {
+	0xEA, 0x04, 0x5F, 0x3E, 0x32, 0x6B, 0x30, 0xCC,
+	0xAF, 0xD0, 0xD0, 0x82, 0x41, 0xFB, 0xEB, 0x68
+};
+
+static const u8 keys555_k3[0x10] = {
+	0x69, 0x89, 0xC5, 0xC7, 0x53, 0x44, 0x83, 0x73,
+	0xF5, 0xC1, 0x94, 0xDB, 0x61, 0x85, 0xA4, 0x06
+};
+
+static const u8 keys570_5k[0x10] = {
+	0x6D, 0x72, 0xA4, 0xBA, 0x7F, 0xBF, 0xD1, 0xF1,
+	0xA9, 0xF3, 0xBB, 0x07, 0x1B, 0xC0, 0xB3, 0x66
+};
+
 static const Type6Key type6_keys[] = {
 	{ 0x4C948AF0, keys636_k1 },
 	{ 0x4C948BF0, keys636_k2 },
 	{ 0x4C948CF0, keys639_k3 },
-	{ 0x4C948DF0, keys638_k4 }
+	{ 0x4C948DF0, keys638_k4 },
+	{ 0x4C9416F0, keys500_0 },
+	{ 0x4C9417F0, keys500_1 },
+	{ 0x4C941FF0, keys500_2 },
+	{ 0x4C9418F0, keys505_0 },
+	{ 0x4C9419F0, keys505_1 },
+	{ 0x4C9420F0, keys505_k2 },
+	{ 0x4C9421F0, keys555_k3 },
+	{ 0x4C9429F0, keys570_5k }
 };
 
 static const u8 *find_key(u32 tag)
@@ -149,6 +197,7 @@ static int decrypt_type6(const u8 *input, u8 *output, u32 size, u32 capacity)
 	const u8 *key;
 	Type6Header header;
 	int result;
+	int ecdsa;
 
 	if (!input || !output || size < TYPE6_HEADER_SIZE || size > capacity ||
 	    ((u32)output & 0x3F) != 0)
@@ -207,24 +256,29 @@ static int decrypt_type6(const u8 *input, u8 *output, u32 size, u32 capacity)
 		return -6;
 	}
 
-	memcpy(output, input, size);
-	kirk_header = output + KIRK_HEADER_OFFSET;
-	memset(kirk_header, 0, KIRK_HEADER_SIZE);
-	memcpy(kirk_header + 0x40, header.signature_tail, sizeof(header.signature_tail));
-	memcpy(kirk_header + 0x70, header.kirk_metadata, sizeof(header.kirk_metadata));
-	memcpy(kirk_header + KIRK_HEADER_SIZE, header.prx_header, sizeof(header.prx_header));
+	/* 5.xx PRXs carry no ECDSA signature, so retry without the flag. */
+	for (ecdsa = 1; ecdsa >= 0; --ecdsa) {
+		memcpy(output, input, size);
+		kirk_header = output + KIRK_HEADER_OFFSET;
+		memset(kirk_header, 0, KIRK_HEADER_SIZE);
+		memcpy(kirk_header + 0x40, header.signature_tail, sizeof(header.signature_tail));
+		memcpy(kirk_header + 0x70, header.kirk_metadata, sizeof(header.kirk_metadata));
+		memcpy(kirk_header + KIRK_HEADER_SIZE, header.prx_header, sizeof(header.prx_header));
 
-	if (decrypt_kirk_header(kirk_header, header.kirk_header,
-		expanded_seed + 0x10, 0x43) < 0)
-		return -7;
+		if (decrypt_kirk_header(kirk_header, header.kirk_header,
+			expanded_seed + 0x10, 0x43) < 0)
+			return -7;
 
-	*(u32 *)(kirk_header + 0x60) = 1;
-	kirk_header[0x64] = 1;
+		*(u32 *)(kirk_header + 0x60) = 1;
+		kirk_header[0x64] = ecdsa;
 
-	result = sceUtilsBufferCopyWithRange(output, size, kirk_header,
-		size - KIRK_HEADER_OFFSET, 1);
+		result = sceUtilsBufferCopyWithRange(output, size, kirk_header,
+			size - KIRK_HEADER_OFFSET, 1);
+		if (result == 0)
+			break;
+	}
 	if (result != 0)
-		return -8;
+		return -0x10000 - (result & 0xFFFF);
 
 	return decrypt_size;
 }

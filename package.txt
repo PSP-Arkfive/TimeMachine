@@ -20,3 +20,9 @@
 /TM/639PRO/tmhlpr.prx,dist/TM/639PRO/tmhlpr.prx
 /TM/639LME/reboot.prx,dist/TM/639LME/reboot.prx
 /TM/639LME/tmhlpr.prx,dist/TM/639LME/tmhlpr.prx
+/TM/500M33/reboot.prx,dist/TM/500M33/reboot.prx
+/TM/500M33/tmhlpr.prx,dist/TM/500M33/tmhlpr.prx
+/TM/550M33/reboot.prx,dist/TM/550M33/reboot.prx
+/TM/550M33/tmhlpr.prx,dist/TM/550M33/tmhlpr.prx
+/TM/570M33/reboot.prx,dist/TM/570M33/reboot.prx
+/TM/570M33/tmhlpr.prx,dist/TM/570M33/tmhlpr.prx

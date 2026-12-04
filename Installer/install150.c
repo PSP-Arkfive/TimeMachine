@@ -191,7 +191,10 @@ static int isType6Tag(const u8 *input, int size)
         return 0;
     memcpy(&tag, input + 0xD0, sizeof(tag));
     return tag == 0x4C948AF0 || tag == 0x4C948BF0 ||
-           tag == 0x4C948CF0 || tag == 0x4C948DF0;
+           tag == 0x4C948CF0 || tag == 0x4C948DF0 ||
+           tag == 0x4C9416F0 || tag == 0x4C9417F0 || tag == 0x4C941FF0 ||
+           tag == 0x4C9418F0 || tag == 0x4C9419F0 || tag == 0x4C9420F0 ||
+           tag == 0x4C9421F0 || tag == 0x4C9429F0;
 }
 
 static int decryptPRXWithType6Fallback(u8 *input, u8 *output, int size,

@@ -90,14 +90,24 @@ u32 findTargetFunction(SceModule *mod, const u32 *signature, unsigned int words)
     return found;
 }
 
+// Firmwares whose module layout is located by signature instead of fixed offsets
+int tmUsesSignatureScan(void)
+{
+    static const char *const fws[] = { "500", "550", "570", "620", "639" };
+    for (unsigned int i = 0; i < sizeof(fws) / sizeof(fws[0]); i++) {
+        if (!strncmp(tm_path, "ms0:/TM/", 8) && !strncmp(tm_path + 8, fws[i], 3))
+            return 1;
+    }
+    return 0;
+}
+
 SceIoDeviceEntry *getDeviceEntry(char *alias)
 {
     if (!parsealias)
     {
          SceModule *mod = sceKernelFindModuleByName("sceIOFileManager");
          if (!mod) return NULL;
-         if (!strncmp(tm_path, "ms0:/TM/620", 11) ||
-             !strncmp(tm_path, "ms0:/TM/639", 11)) {
+         if (tmUsesSignatureScan()) {
              static const u32 signature[] = {
                  0x27bdffd0, 0xafb00020, 0x00808021, 0xafbf002c,
                  0xafb20028, 0xafb10024, 0x80820000, 0x24040020
@@ -673,8 +683,7 @@ int InstallFlashEmu()
 {
     if (!installed)
     {
-        if (!strncmp(tm_path, "ms0:/TM/620", 11) ||
-            !strncmp(tm_path, "ms0:/TM/639", 11)) {
+        if (tmUsesSignatureScan()) {
             getDeviceEntry("ms0:");
             if (!parsealias)
                 return -1;

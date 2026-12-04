@@ -111,6 +111,9 @@ char *TM_PATH[] = {
 	[TARGET_620_LME] = "ms0:/TM/620LME",
 	[TARGET_639_PRO] = "ms0:/TM/639PRO",
 	[TARGET_639_LME] = "ms0:/TM/639LME",
+	[TARGET_500_M33] = "ms0:/TM/500M33",
+	[TARGET_550_M33] = "ms0:/TM/550M33",
+	[TARGET_570_M33] = "ms0:/TM/570M33",
 };
 
 static int writeExtractLog(const char *message)
@@ -163,7 +166,7 @@ static const struct {
 	const char *version;
 	const char *updater;
 	const char *go_updater;
-	const char *archive;
+	const char *archive; // NULL: no CFW flash package yet
 	const char *cipl_archive;
 	int needs_reboot;
 	// Older PSARs use IDs 00010 and up for files, not model tables.
@@ -175,6 +178,10 @@ static const struct {
 	[TARGET_620_LME] = { "6.20", "620.PBP", "620GO.PBP", "FLASH620.LME", "CIPL620.LME", 1, 9 },
 	[TARGET_639_PRO] = { "6.39", "639.PBP", "639GO.PBP", "FLASH639.PRO", "CIPL639.PRO", 1, 9 },
 	[TARGET_639_LME] = { "6.39", "639.PBP", "639GO.PBP", "FLASH639.LME", "CIPL639.LME", 1, 9 },
+	[TARGET_500_M33] = { "5.00", "500.PBP", "500.PBP", NULL /* "FLASH500.M33" */, "CIPL500.M33", 1, 9 },
+	[TARGET_550_M33] = { "5.50", "550.PBP", "550.PBP", NULL /* "FLASH550.M33" */, "CIPL550.M33", 1, 9 },
+	// 5.70 shipped only preinstalled: raw PSAR files with named entries instead of tables
+	[TARGET_570_M33] = { "5.70", "570.PSAR", "570GO.PSAR", NULL /* "FLASH570.M33" */, "CIPL570.M33", 1, 0 },
 };
 
 
@@ -192,6 +199,11 @@ int is5Dnum(char *str) {
     return 1;
 }
 
+
+static int isDirectPsarName(const char *name)
+{
+    return strncmp(name, "flash0:/", 8) == 0 || strncmp(name, "ipl:/", 5) == 0;
+}
 
 static int FindTablePath150(const char *table, int size, const char *number, char *out)
 {
@@ -394,9 +406,10 @@ static int ExtractPrxs(int cbFile, SceUID fd)
             }
             char szDataPath[256];
 
-            if (is5Dnum(name)) {
-                int num = atoi(name);
-                enum PsarEntryType entry = ResolvePsarEntry(
+            if (is5Dnum(name) || isDirectPsarName(name)) {
+                int direct = !is5Dnum(name);
+                int num = direct ? 0 : atoi(name);
+                enum PsarEntryType entry = direct ? PSAR_ENTRY_FILE : ResolvePsarEntry(
                     num, firmware_files[selected_firmware].max_table_id,
                     flash_table, flash_table_size, name);
 
@@ -409,7 +422,9 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                     if (cbExpanded >= 0xD4)
                         memcpy(&table_input_tag, g_dataOut2 + 0xD0,
                                sizeof(table_input_tag));
-                    flash_table_size[num] = pspDecryptTable(g_dataOut2, g_dataOut, cbExpanded, 4);
+                    flash_table_size[num] = pspDecryptTable(g_dataOut2, g_dataOut, cbExpanded,
+                                                                   // 5.xx PSAR tables use a different scheme than 6.xx
+                                                                   firmware_files[selected_firmware].version[0] == '5' ? 3 : 4);
                     if (flash_table_size[num] <= 0 ||
                         flash_table_size[num] > sizeof(flash_table[num])) {
                         u32 table_header = 0;
@@ -502,6 +517,10 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                             }
                             else if (strstr(name, "ipl") == name)
                             {
+                                // The 5.70 PSP-4000 IPL is stored under the 05g name
+                                char *model_tag = strstr(name, "05g");
+                                if (model_tag && kuKernelGetModel() == PSP_4000)
+                                    memcpy(model_tag, "04g", 3);
 
                                 int is1g = (strstr(name, "01g") != NULL);
                                 int is2g = (strstr(name, "02g") != NULL);
@@ -741,18 +760,23 @@ int ExtractFirmware(void)
     SceOff file_size = sceIoLseek(fd, 0, PSP_SEEK_END);
     int valid = file_size > 0 && file_size <= 0x7fffffff &&
         sceIoLseek(fd, 0, PSP_SEEK_SET) == 0 &&
-        sceIoRead(fd, header, sizeof(header)) == sizeof(header) &&
-        memcmp(header, "\0PBP", 4) == 0;
-    u32 sfo_start = valid ? updaterWord(header + 8) : 0;
-    u32 sfo_end = valid ? updaterWord(header + 12) : 0;
-    u32 psar_start = valid ? updaterWord(header + 36) : 0;
-    valid = valid && sfo_start >= sizeof(header) && sfo_end >= sfo_start &&
-        sfo_end - sfo_start <= 65536 && psar_start >= sfo_end &&
-        psar_start <= file_size && file_size - psar_start >= PSAR_BUFFER_SIZE &&
-        sceIoLseek(fd, sfo_start, PSP_SEEK_SET) == sfo_start &&
-        sceIoRead(fd, g_dataOut, sfo_end - sfo_start) == sfo_end - sfo_start &&
-        validateUpdaterSfo(g_dataOut, sfo_end - sfo_start,
-                           firmware_files[selected_firmware].version, model == PSP_GO) == 0;
+        sceIoRead(fd, header, sizeof(header)) == sizeof(header);
+    int raw_psar = valid && memcmp(header, "PSAR", 4) == 0;
+    valid = valid && (raw_psar || memcmp(header, "\0PBP", 4) == 0);
+    u32 sfo_start = valid && !raw_psar ? updaterWord(header + 8) : 0;
+    u32 sfo_end = valid && !raw_psar ? updaterWord(header + 12) : 0;
+    u32 psar_start = valid && !raw_psar ? updaterWord(header + 36) : 0;
+    if (raw_psar) {
+        valid = file_size >= PSAR_BUFFER_SIZE;
+    } else {
+        valid = valid && sfo_start >= sizeof(header) && sfo_end >= sfo_start &&
+            sfo_end - sfo_start <= 65536 && psar_start >= sfo_end &&
+            psar_start <= file_size && file_size - psar_start >= PSAR_BUFFER_SIZE &&
+            sceIoLseek(fd, sfo_start, PSP_SEEK_SET) == sfo_start &&
+            sceIoRead(fd, g_dataOut, sfo_end - sfo_start) == sfo_end - sfo_start &&
+            validateUpdaterSfo(g_dataOut, sfo_end - sfo_start,
+                               firmware_files[selected_firmware].version, model == PSP_GO) == 0;
+    }
     if (!valid || sceIoLseek(fd, psar_start, PSP_SEEK_SET) != psar_start ||
         sceIoRead(fd, g_dataPSAR, PSAR_BUFFER_SIZE) != PSAR_BUFFER_SIZE) {
         sceIoClose(fd);
@@ -798,14 +822,17 @@ int ExtractFirmware(void)
         }
     }
     SetInstallProgress(85);
-	static char extractText[32];
-	snprintf(extractText, sizeof(extractText), "Extracting %s", firmware_files[selected_firmware].archive);
-	vlfGuiSetText(et, extractText);
+	const char *cfw_archive = firmware_files[selected_firmware].archive;
 	sceIoChdir(boot_path);
-    if (extractArchive(firmware_files[selected_firmware].archive, TM_PATH[selected_firmware], ARCHIVE_CFW, model, 85, 91) < 0) {
-        vlfGuiMessageDialog("Failed to extract the CFW package.", 1);
-        return -1;
-    }
+	if (cfw_archive) {
+		static char extractText[32];
+		snprintf(extractText, sizeof(extractText), "Extracting %s", cfw_archive);
+		vlfGuiSetText(et, extractText);
+		if (extractArchive(cfw_archive, TM_PATH[selected_firmware], ARCHIVE_CFW, model, 85, 91) < 0) {
+			vlfGuiMessageDialog("Failed to extract the CFW package.", 1);
+			return -1;
+		}
+	}
     const char *cipl_archive = firmware_files[selected_firmware].cipl_archive;
     if (cipl_archive) {
         vlfGuiSetText(et, "Installing Memory Stick IPL...");

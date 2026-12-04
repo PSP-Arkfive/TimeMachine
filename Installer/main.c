@@ -146,7 +146,8 @@ int start_firmware_install(int sel) {
 int firmware_select(int sel) {
 	firmware_count = 0;
 	for (unsigned int i = 0; i < FIRMWARE_OPTION_COUNT; i++) {
-		if (psp_model <= firmware_options[i].max_model &&
+		if (psp_model >= firmware_options[i].min_model &&
+		    psp_model <= firmware_options[i].max_model &&
 		    strcmp(cfw_names[sel], firmware_options[i].cfw) == 0) {
 			available_firmwares[firmware_count] = &firmware_options[i];
 			firmware_names[firmware_count++] = firmware_options[i].name;
@@ -168,7 +169,8 @@ int main_menu() {
 	} else {
 		cfw_count = 0;
 		for (unsigned int i = 0; i < FIRMWARE_OPTION_COUNT; i++) {
-			if (psp_model > firmware_options[i].max_model)
+			if (psp_model < firmware_options[i].min_model ||
+			    psp_model > firmware_options[i].max_model)
 				continue;
 			int j;
 			for (j = 0; j < cfw_count; j++)
