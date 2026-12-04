@@ -21,9 +21,6 @@ PSP_MODULE_INFO("TimeMachine_Control", PSP_MODULE_KERNEL | PSP_MODULE_SINGLE_STA
 int psp_model = 0;
 char *tm_path = NULL;
 
-// TODO: sdk
-int sceSysconWriteScratchPad(int dest, void *src, int size);
-
 int SysEventHandler(int eventId, char *eventName, void *param, int *result);
 
 PspSysEventHandler sysEventHandler =
