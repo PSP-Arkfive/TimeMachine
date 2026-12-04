@@ -15,6 +15,7 @@
 #include "menu_items.h"
 #include "psar_table.h"
 #include "cipl_package.h"
+#include "install_error.h"
 #include "updater.h"
 
 static char flash_table[14][PSAR_MODEL_TABLE_SIZE];
@@ -146,6 +147,11 @@ char *GetFirmwareExtractError(void)
     return firmware_extract_error;
 }
 
+void SetInstallError(const char *message)
+{
+    if (!firmware_extract_error[0])
+        snprintf(firmware_extract_error, sizeof(firmware_extract_error), "%s", message);
+}
 static int failExtractPrxs(const char *stage, int result)
 {
     snprintf(firmware_extract_error, sizeof(firmware_extract_error),
@@ -620,6 +626,39 @@ void createFolders(char *firmware) {
 
 }
 
+
+static int fileExists(const char *path)
+{
+    SceUID fd = sceIoOpen(path, PSP_O_RDONLY, 0);
+    if (fd < 0)
+        return 0;
+    sceIoClose(fd);
+    return 1;
+}
+
+const char *CheckFirmwareInputs(void)
+{
+    static char message[64];
+    const char *name;
+    char path[32];
+
+    if (selected_firmware == ARK150_TARGET) {
+        name = "150.PBP";
+    } else {
+        name = firmware_files[selected_firmware].updater;
+        if (kuKernelGetModel() == PSP_GO) {
+            const char *go_name = firmware_files[selected_firmware].go_updater;
+            snprintf(path, sizeof(path), "ms0:/%s", go_name);
+            if (fileExists(path))
+                return NULL;
+        }
+    }
+    snprintf(path, sizeof(path), "ms0:/%s", name);
+    if (fileExists(path))
+        return NULL;
+    snprintf(message, sizeof(message), "Place %s at the root of ms0:.", name);
+    return message;
+}
 
 int ExtractFirmware(void)
 {
