@@ -9,6 +9,7 @@
 #include <systemctrl.h>
 #include <systemctrl_ark.h>
 #include <vlf.h>
+#include "install_error.h"
 
 #define TYPE6_DECRYPT_NID 0x6C390001
 

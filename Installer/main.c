@@ -40,6 +40,7 @@ int OnCancelInstall(int enter) {
 	return 0;
 }
 extern int ExtractFirmware(void);
+extern const char *CheckFirmwareInputs(void);
 extern char *GetFirmwareExtractError(void);
 extern void FreeFirmwareBuffers(void);
 extern void RemoveInstallProgress(void);
@@ -134,6 +135,11 @@ int LoadStartModule(char *module, int partition)
 int start_firmware_install(int sel) {
 	selected_firmware = available_firmwares[sel]->target;
 	selected_usbdevice_path = available_firmwares[sel]->usbdevice_path;
+	const char *missing = CheckFirmwareInputs();
+	if (missing) {
+		vlfGuiMessageDialog((char *)missing, 1);
+		return VLF_EV_RET_NOTHING;
+	}
 	return ExtractFW(sel);
 }
 
