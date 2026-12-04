@@ -29,7 +29,7 @@ BootLoadExConfig bleconfig = {
         .FatClose = &MsFatClose,
         .BtcnfPathHandler = &BtcnfPathHandlerM33
     },
-    .UnpackBootConfig = &UnpackBootConfigM33PSP,
+    .UnpackBootConfig = &UnpackBootConfigM33,
     // M33-7 is unfinished: no PRX decrypt hook or IPL seed key is defined yet
     .extraPRXDecrypt = NULL,
     .seed_key = seed_key_500,
