@@ -53,9 +53,9 @@ tmvita:
 cfw-psp:
 	$(MAKE) -C CFW/PSP/ARK/150/Reboot150
 	$(MAKE) -C CFW/PSP/ARK/150/TimeMachine150
-	$(MAKE) -C CFW/PSP/ARK/RebootDC/rebootex
-	$(MAKE) -C CFW/PSP/ARK/RebootDC
-	$(MAKE) -C CFW/PSP/ARK/TimeMachineHelper
+	$(MAKE) -C CFW/PSP/ARK/661DC/Reboot/rebootex
+	$(MAKE) -C CFW/PSP/ARK/661DC/Reboot
+	$(MAKE) -C CFW/PSP/ARK/661DC/TimeMachineHelper
 	$(MAKE) -C CFW/PSP/ARK/660TT/Rebootex
 	$(MAKE) -C CFW/PSP/ARK/660TT/Reboot
 	$(MAKE) -C CFW/PSP/ARK/660TT/TimeMachineHelper
@@ -92,8 +92,8 @@ copy-dist:
 	mkdir -p dist/TimeMachine/
 	cp TimeMachineControl/tmctrl.prx dist/TM/
 	cp TimeMachineControlVita/tmvita.prx dist/TM/
-	cp CFW/PSP/ARK/TimeMachineHelper/tmhlpr.prx dist/TM/DCARK/
-	cp CFW/PSP/ARK/RebootDC/reboot.prx dist/TM/DCARK/
+	cp CFW/PSP/ARK/661DC/TimeMachineHelper/tmhlpr.prx dist/TM/DCARK/
+	cp CFW/PSP/ARK/661DC/Reboot/reboot.prx dist/TM/DCARK/
 	cp CFW/PSP/ARK/660TT/Reboot/reboot.prx CFW/PSP/ARK/660TT/TimeMachineHelper/tmhlpr.prx dist/TM/660TTARK/
 	cp CFW/PSP/ARK/150/Reboot150/reboot150.prx dist/TM/DCARK/150/
 	cp CFW/PSP/ARK/150/TimeMachine150/tmctrl150.prx dist/TM/DCARK/150/
@@ -135,12 +135,12 @@ clean:
 	$(MAKE) -C TimeMachineControlVita clean
 	$(MAKE) -C CFW/PSP/ARK/150/Reboot150 clean
 	$(MAKE) -C CFW/PSP/ARK/150/TimeMachine150 clean
-	$(MAKE) -C CFW/PSP/ARK/TimeMachineHelper clean
+	$(MAKE) -C CFW/PSP/ARK/661DC/TimeMachineHelper clean
 	$(MAKE) -C CFW/PSP/ARK/660TT/Rebootex clean
 	$(MAKE) -C CFW/PSP/ARK/660TT/Reboot clean
 	$(MAKE) -C CFW/PSP/ARK/660TT/TimeMachineHelper clean
-	$(MAKE) -C CFW/PSP/ARK/RebootDC/rebootex clean
-	$(MAKE) -C CFW/PSP/ARK/RebootDC clean
+	$(MAKE) -C CFW/PSP/ARK/661DC/Reboot/rebootex clean
+	$(MAKE) -C CFW/PSP/ARK/661DC/Reboot clean
 	$(MAKE) -C CFW/PSP/PRO/661/Rebootex clean
 	$(MAKE) -C CFW/PSP/PRO/661/Reboot clean
 	$(MAKE) -C CFW/PSP/PRO/661/TimeMachineHelper clean
