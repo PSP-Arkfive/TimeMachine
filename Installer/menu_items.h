@@ -14,7 +14,7 @@ enum {
 	TARGET_661_PRO, TARGET_661_LME, TARGET_DCARK, TARGET_150,
 	TARGET_V661_ARK, TARGET_V661_EPI, TARGET_V661_TN,
 	TARGET_620_PRO, TARGET_620_LME, TARGET_639_PRO, TARGET_639_LME,
-	TARGET_500_M33, TARGET_550_M33, TARGET_570_M33
+	TARGET_500_M33, TARGET_550_M33, TARGET_570_M33, TARGET_660TT_ARK
 };
 
 static const FirmwareOption firmware_options[] = {
@@ -25,6 +25,7 @@ static const FirmwareOption firmware_options[] = {
 	{ "LME-3", "6.39", TARGET_639_LME, PSP_1000, PSP_9000, "/kd/usbdev.prx" },
 	{ "LME-3", "6.20", TARGET_620_LME, PSP_1000, PSP_GO, "/kd/usbdev.prx" },
 	{ "ARK-5", "1.50", TARGET_150, PSP_1000, PSP_1000, NULL },
+	{ "ARK-5", "6.60 Testing Tool", TARGET_660TT_ARK, PSP_1000, PSP_1000, NULL },
 	{ "M33-7", "5.70", TARGET_570_M33, PSP_4000, PSP_GO, "/kd/usbdev.prx" },
 	{ "M33-7", "5.50", TARGET_550_M33, PSP_1000, PSP_3000, "/kd/usbdev.prx" },
 	{ "M33-7", "5.00", TARGET_500_M33, PSP_1000, PSP_3000, "/kd/usbdev.prx" }

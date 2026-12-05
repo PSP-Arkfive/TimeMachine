@@ -1,7 +1,25 @@
 #ifndef TM_EXTRACT_ARCHIVE_H
 #define TM_EXTRACT_ARCHIVE_H
 
-enum ArchiveType { ARCHIVE_CFW, ARCHIVE_TM, ARCHIVE_CIPL };
+enum ArchiveType { ARCHIVE_CFW, ARCHIVE_TM, ARCHIVE_CIPL, ARCHIVE_ARK };
+
+static int arkFileIndex(const char *name)
+{
+    static const char *const required[] = {
+        "kd/ark_systemctrl.prx", "kd/ark_pspcompat.prx", "kd/ark_vshctrl.prx",
+        "kd/ark_xmbctrl.prx", "kd/ark_stargate.prx", "kd/ark_inferno.prx",
+        "kd/ark_popcorn.prx"
+    };
+    if (*name == '/')
+        name++;
+    for (unsigned int i = 0; i < sizeof(required) / sizeof(required[0]); i++) {
+        if (strcmp(name, required[i]) == 0)
+            return i;
+    }
+    return -1;
+}
+
+#define ARK_REQUIRED_FILE_COUNT 7
 
 static int extractArchive(const char *archive, const char *dest_path,
                           enum ArchiveType type, int model, int progress_start, int progress_end)
@@ -29,7 +47,8 @@ static int extractArchive(const char *archive, const char *dest_path,
         if (position < 0 || position > total || filesize > total - position)
             goto done;
         int index = type == ARCHIVE_TM ? tmFileIndex(filename) :
-                    type == ARCHIVE_CIPL ? ciplFileIndex(filename, model) : -1;
+                    type == ARCHIVE_CIPL ? ciplFileIndex(filename, model) :
+                    type == ARCHIVE_ARK ? arkFileIndex(filename) : -1;
         if (type == ARCHIVE_TM && index < 0) {
             if (sceIoLseek(fdr, filesize, PSP_SEEK_CUR) != position + filesize)
                 goto done;
@@ -65,7 +84,8 @@ static int extractArchive(const char *archive, const char *dest_path,
     }
     if (type == ARCHIVE_CFW ||
         (type == ARCHIVE_TM && found == (1U << TM_PSP_FILE_COUNT) - 1) ||
-        (type == ARCHIVE_CIPL && found == (1U << CIPL_REQUIRED_FILE_COUNT) - 1))
+        (type == ARCHIVE_CIPL && found == (1U << CIPL_REQUIRED_FILE_COUNT) - 1) ||
+        (type == ARCHIVE_ARK && found == (1U << ARK_REQUIRED_FILE_COUNT) - 1))
         result = 0;
 done:
     sceIoClose(fdr);

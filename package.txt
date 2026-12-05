@@ -2,6 +2,8 @@
 /TM/tmvita.prx,dist/TM/tmvita.prx
 /TM/DCARK/reboot.prx,dist/TM/DCARK/reboot.prx
 /TM/DCARK/tmhlpr.prx,dist/TM/DCARK/tmhlpr.prx
+/TM/660TTARK/reboot.prx,dist/TM/660TTARK/reboot.prx
+/TM/660TTARK/tmhlpr.prx,dist/TM/660TTARK/tmhlpr.prx
 /TM/DCARK/150/reboot150.prx,dist/TM/DCARK/150/reboot150.prx
 /TM/DCARK/150/tmctrl150.prx,dist/TM/DCARK/150/tmctrl150.prx
 /TM/V661ARK/reboot.prx,dist/TM/V661ARK/reboot.prx

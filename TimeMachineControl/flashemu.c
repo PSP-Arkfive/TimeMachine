@@ -93,9 +93,9 @@ u32 findTargetFunction(SceModule *mod, const u32 *signature, unsigned int words)
 // Firmwares whose module layout is located by signature instead of fixed offsets
 int tmUsesSignatureScan(void)
 {
-    static const char *const fws[] = { "500", "550", "570", "620", "639" };
+    static const char *const fws[] = { "500", "550", "570", "620", "639", "660TT" };
     for (unsigned int i = 0; i < sizeof(fws) / sizeof(fws[0]); i++) {
-        if (!strncmp(tm_path, "ms0:/TM/", 8) && !strncmp(tm_path + 8, fws[i], 3))
+        if (!strncmp(tm_path, "ms0:/TM/", 8) && !strncmp(tm_path + 8, fws[i], strlen(fws[i])))
             return 1;
     }
     return 0;

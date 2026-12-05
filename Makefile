@@ -14,6 +14,8 @@ TNV_TM_URL = https://github.com/psp-arkfive/tn-v2/releases/download/latest/tn-v2
 ARK150_DIR = $(RESOURCE_DIR)/ARK150
 ARK150_ARCHIVE = $(RESOURCE_DIR)/ARK-150.zip
 ARK150_URL = https://github.com/psp-arkfive/ark-150/releases/download/latest/ARK-150.zip
+ARK5_ARCHIVE = $(RESOURCE_DIR)/ARK-5.zip
+ARK5_URL = https://github.com/PSP-Arkfive/ARK-5/releases/download/latest/ARK-5.zip
 CUSTOMIPL_DIR = $(RESOURCE_DIR)/CustomIPL
 CUSTOMIPL_ARCHIVE = $(RESOURCE_DIR)/CustomIPL.zip
 CUSTOMIPL_URL = https://github.com/PSP-Arkfive/CustomIPL/releases/download/latest/CustomIPL.zip
@@ -30,12 +32,14 @@ installer:
 	curl --fail --location --silent --show-error "$(LME_TM_URL)" -o "$(TM_FLASH_DIR)/LME-3.zip"
 	curl --fail --location --silent --show-error "$(TNV_TM_URL)" -o "$(TM_FLASH_DIR)/TN-V2.zip"
 	curl --fail --location --silent --show-error "$(ARK150_URL)" -o "$(ARK150_ARCHIVE)"
+	curl --fail --location --silent --show-error "$(ARK5_URL)" -o "$(ARK5_ARCHIVE)"
 	curl --fail --location --silent --show-error "$(CUSTOMIPL_URL)" -o "$(CUSTOMIPL_ARCHIVE)"
 	unzip -o "$(LIBS_ARCHIVE)" -d "$(LIBS_DIR)"
 	unzip -o "$(TM_FLASH_DIR)/PRO-D.zip" -d "$(TM_FLASH_DIR)"
 	unzip -o "$(TM_FLASH_DIR)/LME-3.zip" -d "$(TM_FLASH_DIR)"
 	unzip -o "$(TM_FLASH_DIR)/TN-V2.zip" -d "$(TM_FLASH_DIR)"
 	unzip -o "$(ARK150_ARCHIVE)" FLASH150.ARK LANG150.ARK -d "$(ARK150_DIR)"
+	unzip -o "$(ARK5_ARCHIVE)" FLASH0.ARK -d "$(RESOURCE_DIR)"
 	unzip -o "$(CUSTOMIPL_ARCHIVE)" "CustomIPL/CIPL620.PRO" "CustomIPL/CIPL620.LME" "CustomIPL/CIPL639.PRO" "CustomIPL/CIPL639.LME" "CustomIPL/CIPL500.M33" "CustomIPL/CIPL550.M33" "CustomIPL/CIPL570.M33" -d "$(RESOURCE_DIR)"
 	$(MAKE) -C Type6Decrypt
 	$(MAKE) -C Installer
@@ -52,6 +56,9 @@ cfw-psp:
 	$(MAKE) -C CFW/PSP/ARK/RebootDC/rebootex
 	$(MAKE) -C CFW/PSP/ARK/RebootDC
 	$(MAKE) -C CFW/PSP/ARK/TimeMachineHelper
+	$(MAKE) -C CFW/PSP/ARK/660TT/Rebootex
+	$(MAKE) -C CFW/PSP/ARK/660TT/Reboot
+	$(MAKE) -C CFW/PSP/ARK/660TT/TimeMachineHelper
 	@set -e; for cfw in PRO LME; do \
 		for fw in 620 639 661; do \
 			dir="CFW/PSP/$$cfw/$$fw"; \
@@ -78,6 +85,7 @@ cfw-vpsp:
 copy-dist:
 	mkdir -p dist/TM
 	mkdir -p dist/TM/DCARK/150
+	mkdir -p dist/TM/660TTARK
 	mkdir -p dist/TM/V661EPI
 	mkdir -p dist/TM/V661ARK
 	mkdir -p dist/TM/V661TN
@@ -86,6 +94,7 @@ copy-dist:
 	cp TimeMachineControlVita/tmvita.prx dist/TM/
 	cp CFW/PSP/ARK/TimeMachineHelper/tmhlpr.prx dist/TM/DCARK/
 	cp CFW/PSP/ARK/RebootDC/reboot.prx dist/TM/DCARK/
+	cp CFW/PSP/ARK/660TT/Reboot/reboot.prx CFW/PSP/ARK/660TT/TimeMachineHelper/tmhlpr.prx dist/TM/660TTARK/
 	cp CFW/PSP/ARK/150/Reboot150/reboot150.prx dist/TM/DCARK/150/
 	cp CFW/PSP/ARK/150/TimeMachine150/tmctrl150.prx dist/TM/DCARK/150/
 	@set -e; for cfw in PRO LME; do for fw in 620 639 661; do \
@@ -114,6 +123,7 @@ copy-dist:
 	cp $(TM_FLASH_DIR)/FLASH620.LME $(TM_FLASH_DIR)/FLASH639.LME $(TM_FLASH_DIR)/FLASH661.LME dist/PSP/GAME/TimeMachine/
 	cp $(TM_FLASH_DIR)/FLASH0.TN dist/PSP/GAME/TimeMachine/
 	cp $(ARK150_DIR)/FLASH150.ARK $(ARK150_DIR)/LANG150.ARK dist/PSP/GAME/TimeMachine/
+	cp $(RESOURCE_DIR)/FLASH0.ARK dist/PSP/GAME/TimeMachine/
 	cp $(CUSTOMIPL_DIR)/CIPL620.PRO $(CUSTOMIPL_DIR)/CIPL620.LME $(CUSTOMIPL_DIR)/CIPL639.PRO $(CUSTOMIPL_DIR)/CIPL639.LME dist/PSP/GAME/TimeMachine/
 	cp $(CUSTOMIPL_DIR)/CIPL500.M33 $(CUSTOMIPL_DIR)/CIPL550.M33 $(CUSTOMIPL_DIR)/CIPL570.M33 dist/PSP/GAME/TimeMachine/
 #	cp $(TM_FLASH_DIR)/FLASH500.M33 $(TM_FLASH_DIR)/FLASH550.M33 $(TM_FLASH_DIR)/FLASH570.M33 dist/PSP/GAME/TimeMachine/
@@ -126,6 +136,9 @@ clean:
 	$(MAKE) -C CFW/PSP/ARK/150/Reboot150 clean
 	$(MAKE) -C CFW/PSP/ARK/150/TimeMachine150 clean
 	$(MAKE) -C CFW/PSP/ARK/TimeMachineHelper clean
+	$(MAKE) -C CFW/PSP/ARK/660TT/Rebootex clean
+	$(MAKE) -C CFW/PSP/ARK/660TT/Reboot clean
+	$(MAKE) -C CFW/PSP/ARK/660TT/TimeMachineHelper clean
 	$(MAKE) -C CFW/PSP/ARK/RebootDC/rebootex clean
 	$(MAKE) -C CFW/PSP/ARK/RebootDC clean
 	$(MAKE) -C CFW/PSP/PRO/661/Rebootex clean

@@ -114,6 +114,7 @@ char *TM_PATH[] = {
 	[TARGET_500_M33] = "ms0:/TM/500M33",
 	[TARGET_550_M33] = "ms0:/TM/550M33",
 	[TARGET_570_M33] = "ms0:/TM/570M33",
+	[TARGET_660TT_ARK] = "ms0:/TM/660TTARK",
 };
 
 static int writeExtractLog(const char *message)
@@ -182,6 +183,7 @@ static const struct {
 	[TARGET_550_M33] = { "5.50", "550.PBP", "550.PBP", NULL /* "FLASH550.M33" */, "CIPL550.M33", 1, 9 },
 	// 5.70 shipped only preinstalled: raw PSAR files with named entries instead of tables
 	[TARGET_570_M33] = { "5.70", "570.PSAR", "570GO.PSAR", NULL /* "FLASH570.M33" */, "CIPL570.M33", 1, 0 },
+	[TARGET_660TT_ARK] = { "6.60", "660TT.PBP", "660TT.PBP", "FLASH0.ARK", NULL, 1, 11 },
 };
 
 
@@ -517,6 +519,9 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                             }
                             else if (strstr(name, "ipl") == name)
                             {
+                                // The Testing Tool IPL is not used by this reboot-based target.
+                                if (selected_firmware == TARGET_660TT_ARK)
+                                    continue;
                                 // The 5.70 PSP-4000 IPL is stored under the 05g name
                                 char *model_tag = strstr(name, "05g");
                                 if (model_tag && kuKernelGetModel() == PSP_4000)
@@ -774,8 +779,10 @@ int ExtractFirmware(void)
             psar_start <= file_size && file_size - psar_start >= PSAR_BUFFER_SIZE &&
             sceIoLseek(fd, sfo_start, PSP_SEEK_SET) == sfo_start &&
             sceIoRead(fd, g_dataOut, sfo_end - sfo_start) == sfo_end - sfo_start &&
-            validateUpdaterSfo(g_dataOut, sfo_end - sfo_start,
-                               firmware_files[selected_firmware].version, model == PSP_GO) == 0;
+            (selected_firmware == TARGET_660TT_ARK ?
+                validateTestingToolUpdaterSfo(g_dataOut, sfo_end - sfo_start) :
+                validateUpdaterSfo(g_dataOut, sfo_end - sfo_start,
+                                   firmware_files[selected_firmware].version, model == PSP_GO)) == 0;
     }
     if (!valid || sceIoLseek(fd, psar_start, PSP_SEEK_SET) != psar_start ||
         sceIoRead(fd, g_dataPSAR, PSAR_BUFFER_SIZE) != PSAR_BUFFER_SIZE) {
@@ -828,7 +835,9 @@ int ExtractFirmware(void)
 		static char extractText[32];
 		snprintf(extractText, sizeof(extractText), "Extracting %s", cfw_archive);
 		vlfGuiSetText(et, extractText);
-		if (extractArchive(cfw_archive, TM_PATH[selected_firmware], ARCHIVE_CFW, model, 85, 91) < 0) {
+		enum ArchiveType archive_type = selected_firmware == TARGET_660TT_ARK ?
+		                                ARCHIVE_ARK : ARCHIVE_CFW;
+		if (extractArchive(cfw_archive, TM_PATH[selected_firmware], archive_type, model, 85, 91) < 0) {
 			vlfGuiMessageDialog("Failed to extract the CFW package.", 1);
 			return -1;
 		}
