@@ -17,6 +17,9 @@
 #include "cipl_package.h"
 #include "install_error.h"
 #include "updater.h"
+#include "updater_path.h"
+#include "psar_stream.h"
+#include "ipl_input.h"
 
 static char flash_table[14][PSAR_MODEL_TABLE_SIZE];
 static int flash_table_size[14];
@@ -336,57 +339,23 @@ static int ExtractPrxs(int cbFile, SceUID fd)
     int init_result = pspPSARInit(g_dataPSAR, g_dataOut, g_dataOut2);
     if (init_result < 0)
         return failExtractPrxs("PSAR initialization failed", init_result);
+    int position_result = pspPSARSetBufferPosition(0);
+    if (position_result < 0)
+        return failExtractPrxs("PSAR buffer initialization failed", position_result);
 
     while (1)
     {
         char name[128];
         int cbExpanded;
-        int pos;
+        int pos = -1;
         int signcheck;
 
         int res = pspPSARGetNextFile(g_dataPSAR, cbFile, g_dataOut, g_dataOut2, name, &cbExpanded, &pos, &signcheck);
 
-        if (res < 0)
-        {
-            if (selected_firmware == ARK150_TARGET)
-                return failExtractPrxs("Unexpected PSAR end while extracting 1.50", res);
-            int dpos = pos-psar_pos;
-            if (dpos <= 0 || dpos > PSAR_BUFFER_SIZE) {
-                snprintf(firmware_extract_error, sizeof(firmware_extract_error),
-                         "Invalid PSAR buffer refill (position=%d previous=%d size=%d)",
-                         pos, psar_pos, PSAR_BUFFER_SIZE);
-                return -1;
-            }
-            psar_pos = pos;
-
-            memmove(g_dataPSAR, g_dataPSAR+dpos, PSAR_BUFFER_SIZE-dpos);
-
-            u8 *refill = g_dataPSAR + (PSAR_BUFFER_SIZE - dpos);
-            memset(refill, 0, dpos);
-            int total_read = 0;
-            int read_size;
-            int read_error = 0;
-            while (total_read < dpos) {
-                read_size = sceIoRead(fd, refill + total_read, dpos - total_read);
-                if (read_size < 0) {
-                    read_error = read_size;
-                    break;
-                }
-                if (read_size == 0)
-                    break;
-                total_read += read_size;
-            }
-            if (read_error < 0 || total_read == 0) {
-                snprintf(firmware_extract_error, sizeof(firmware_extract_error),
-                         "PSAR buffer refill read failed (read=%d requested=%d position=%d error=%d)",
-                         total_read, dpos, psar_pos, read_error);
-                return -1;
-            }
-
-            pspPSARSetBufferPosition(psar_pos);
-
-            continue;
-
+        if (res < 0) {
+            snprintf(firmware_extract_error, sizeof(firmware_extract_error),
+                     "PSAR decode failed (result=%d window=%d)", res, psar_pos);
+            return -1;
         }
         else if (res == 0) /* no more files */
         {
@@ -396,6 +365,18 @@ static int ExtractPrxs(int cbFile, SceUID fd)
         if (pos > 0) {
             int current = pos < cbFile ? pos : cbFile;
             SetInstallProgress(5 + (int)((u64)80 * current / cbFile));
+        }
+
+        if (selected_firmware != ARK150_TARGET) {
+            int refill_result = preparePsarWindow(g_dataPSAR, PSAR_BUFFER_SIZE,
+                                                  SMALL_BUFFER_SIZE, cbFile, pos,
+                                                  &psar_pos, fd);
+            if (refill_result < 0) {
+                snprintf(firmware_extract_error, sizeof(firmware_extract_error),
+                         "PSAR buffer refill failed (result=%d position=%d window=%d)",
+                         refill_result, pos, psar_pos);
+                return -1;
+            }
         }
 
         if (cbExpanded > 0)
@@ -524,7 +505,8 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                                     continue;
                                 // The 5.70 PSP-4000 IPL is stored under the 05g name
                                 char *model_tag = strstr(name, "05g");
-                                if (model_tag && kuKernelGetModel() == PSP_4000)
+                                if (selected_firmware == TARGET_570_M33 &&
+                                    model_tag && kuKernelGetModel() == PSP_4000)
                                     memcpy(model_tag, "04g", 3);
 
                                 int is1g = (strstr(name, "01g") != NULL);
@@ -534,24 +516,28 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                                 {
                                     if (is2g)
                                     {
-                                        cbExpanded = pspDecryptPRX(g_dataOut2, g_dataOut, cbExpanded);
+                                        cbExpanded = unwrapIpl(g_dataOut2, g_dataOut,
+                                                               cbExpanded, SMALL_BUFFER_SIZE);
                                         if (cbExpanded <= 0 || cbExpanded > SMALL_BUFFER_SIZE)
                                             return failExtractPrxs("02g IPL PRX decrypt failed",
                                                                    cbExpanded);
-                                        memcpy(g_dataOut2, g_dataOut, cbExpanded);
                                     }
 
                                     if (is2g)
                                     {
 										char path[256];
 										snprintf(path,  sizeof(path), "%s/ipl_02g.bin", TM_PATH[selected_firmware]);
-                                        WriteFile(path, g_dataOut2, cbExpanded);
+                                        res = WriteFile(path, g_dataOut2, cbExpanded);
+                                        if (res != cbExpanded)
+                                            return failExtractPrxs("02g IPL write failed", res);
                                     }
                                     else
                                     {
 										char path[256];
 										snprintf(path, sizeof(path), "%s/ipl_01g.bin", TM_PATH[selected_firmware]);
-                                        WriteFile(path, g_dataOut2, cbExpanded);
+                                        res = WriteFile(path, g_dataOut2, cbExpanded);
+                                        if (res != cbExpanded)
+                                            return failExtractPrxs("01g IPL write failed", res);
                                     }
 
                                     int cb1 = pspDecryptIPL1(g_dataOut2, g_dataOut, cbExpanded);
@@ -567,30 +553,38 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                                     {
 										char path[256];
 										snprintf(path, sizeof(path), "%s/nandipl_02g.bin", TM_PATH[selected_firmware]);
-                                        WriteFile(path, g_dataOut2, cb2);
+                                        res = WriteFile(path, g_dataOut2, cb2);
+                                        if (res != cb2)
+                                            return failExtractPrxs("02g NAND IPL write failed", res);
                                     }
                                     else
                                     {
 										char path[256];
 										snprintf(path, sizeof(path), "%s/nandipl_01g.bin", TM_PATH[selected_firmware] );
-                                        WriteFile(path, g_dataOut2, cb2);
+                                        res = WriteFile(path, g_dataOut2, cb2);
+                                        if (res != cb2)
+                                            return failExtractPrxs("01g NAND IPL write failed", res);
                                     }
                                 }
                                 else
                                 {
-                                    cbExpanded = pspDecryptPRX(g_dataOut2, g_dataOut, cbExpanded);
+                                    cbExpanded = unwrapIpl(g_dataOut2, g_dataOut,
+                                                           cbExpanded, SMALL_BUFFER_SIZE);
                                     if (cbExpanded <= 0 || cbExpanded > SMALL_BUFFER_SIZE)
                                         return failExtractPrxs("IPL PRX decrypt failed", cbExpanded);
-                                    memcpy(g_dataOut2, g_dataOut, cbExpanded);
 
                                     char iplpath[256];
                                     char* iplname = strstr(name, "ipl_");
+                                    if (!iplname)
+                                        return failExtractPrxs("Invalid IPL filename", -1);
                                     sprintf(iplpath, "%s/%s", TM_PATH[selected_firmware], iplname);
 
                                     char* ext = strstr(iplpath, ".ipl");
                                     if (ext) strcpy(ext, ".bin");
 
-                                    WriteFile(iplpath, g_dataOut2, cbExpanded);
+                                    res = WriteFile(iplpath, g_dataOut2, cbExpanded);
+                                    if (res != cbExpanded)
+                                        return failExtractPrxs("IPL write failed", res);
                                 }
                             }
                     } else {
@@ -651,36 +645,24 @@ void createFolders(char *firmware) {
 }
 
 
-static int fileExists(const char *path)
-{
-    SceUID fd = sceIoOpen(path, PSP_O_RDONLY, 0);
-    if (fd < 0)
-        return 0;
-    sceIoClose(fd);
-    return 1;
-}
-
 const char *CheckFirmwareInputs(void)
 {
-    static char message[64];
-    const char *name;
-    char path[32];
-
-    if (selected_firmware == ARK150_TARGET) {
-        name = "150.PBP";
-    } else {
-        name = firmware_files[selected_firmware].updater;
-        if (kuKernelGetModel() == PSP_GO) {
-            const char *go_name = firmware_files[selected_firmware].go_updater;
-            snprintf(path, sizeof(path), "ms0:/%s", go_name);
-            if (fileExists(path))
-                return NULL;
-        }
-    }
-    snprintf(path, sizeof(path), "ms0:/%s", name);
-    if (fileExists(path))
+    static char message[96];
+    char path[64];
+    int is_go = kuKernelGetModel() == PSP_GO;
+    const char *name = selected_firmware == ARK150_TARGET ?
+                       "150.PBP" : firmware_files[selected_firmware].updater;
+    const char *go_name = selected_firmware == ARK150_TARGET ?
+                          name : firmware_files[selected_firmware].go_updater;
+    SceUID fd = openFirmwareUpdater(name, go_name, is_go,
+                                    selected_firmware != TARGET_570_M33,
+                                    path, sizeof(path));
+    if (fd >= 0) {
+        sceIoClose(fd);
         return NULL;
-    snprintf(message, sizeof(message), "Place %s at the root of ms0:.", name);
+    }
+    snprintf(message, sizeof(message), "Place %s at the root of %s.",
+             is_go ? go_name : name, is_go ? "ms0: or ef0:" : "ms0:");
     return message;
 }
 
@@ -748,18 +730,18 @@ int ExtractFirmware(void)
 	
     const char *updater = model == PSP_GO ? firmware_files[selected_firmware].go_updater :
                                            firmware_files[selected_firmware].updater;
-    char pbp_path[32], message[128];
-    snprintf(pbp_path, sizeof(pbp_path), "ms0:/%s", updater);
-    SceUID fd = sceIoOpen(pbp_path, PSP_O_RDONLY, 0);
-    if (fd < 0 && model == PSP_GO) {
-        snprintf(pbp_path, sizeof(pbp_path), "ms0:/%s", firmware_files[selected_firmware].updater);
-        fd = sceIoOpen(pbp_path, PSP_O_RDONLY, 0);
-    }
+    char pbp_path[64], message[128];
+    SceUID fd = openFirmwareUpdater(firmware_files[selected_firmware].updater,
+                                    firmware_files[selected_firmware].go_updater,
+                                    model == PSP_GO, selected_firmware != TARGET_570_M33,
+                                    pbp_path, sizeof(pbp_path));
 	if(fd < 0) {
-        snprintf(message, sizeof(message), "Place %s at the root of ms0:.", updater);
+        snprintf(message, sizeof(message), "Place %s at the root of %s.",
+                 updater, model == PSP_GO ? "ms0: or ef0:" : "ms0:");
 		vlfGuiMessageDialog(message, 1);
         return -1;
 	}
+    updater = pbp_path + 5;
 
     unsigned char header[40];
     SceOff file_size = sceIoLseek(fd, 0, PSP_SEEK_END);

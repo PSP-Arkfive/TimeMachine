@@ -89,7 +89,7 @@ copy-dist:
 	mkdir -p dist/TM/V661EPI
 	mkdir -p dist/TM/V661ARK
 	mkdir -p dist/TM/V661TN
-	mkdir -p dist/PSP/GAME/TimeMachine/
+	mkdir -p dist/TimeMachine/
 	cp TimeMachineControl/tmctrl.prx dist/TM/
 	cp TimeMachineControlVita/tmvita.prx dist/TM/
 	cp CFW/PSP/ARK/TimeMachineHelper/tmhlpr.prx dist/TM/DCARK/
@@ -112,21 +112,21 @@ copy-dist:
 	cp CFW/vPSP/TNV/Reboot/reboot.prx dist/TM/V661TN/
 	cp CFW/vPSP/TNV/TimeMachineHelper/tmhlpr.prx dist/TM/V661TN/
 	$(PY) $(BUILDTOOLS)/pack/pack.py -p dist/TM.PKG package.txt -s
-	cp Installer/EBOOT.PBP dist/TM.PKG dist/PSP/GAME/TimeMachine/
-	cp Type6Decrypt/tmtype6decrypt.prx dist/PSP/GAME/TimeMachine/
-	cp $(LIBS_DIR)/pspdecrypt.prx dist/PSP/GAME/TimeMachine/
-	cp $(LIBS_DIR)/vlf.prx dist/PSP/GAME/TimeMachine/
-	cp $(LIBS_DIR)/intraFont-vlf.prx dist/PSP/GAME/TimeMachine/
-	cp $(LIBS_DIR)/libpsardumper.prx dist/PSP/GAME/TimeMachine/
-	cp $(LIBS_DIR)/usbdevice.prx dist/PSP/GAME/TimeMachine/
-	cp $(TM_FLASH_DIR)/FLASH620.PRO $(TM_FLASH_DIR)/FLASH639.PRO $(TM_FLASH_DIR)/FLASH661.PRO dist/PSP/GAME/TimeMachine/
-	cp $(TM_FLASH_DIR)/FLASH620.LME $(TM_FLASH_DIR)/FLASH639.LME $(TM_FLASH_DIR)/FLASH661.LME dist/PSP/GAME/TimeMachine/
-	cp $(TM_FLASH_DIR)/FLASH0.TN dist/PSP/GAME/TimeMachine/
-	cp $(ARK150_DIR)/FLASH150.ARK $(ARK150_DIR)/LANG150.ARK dist/PSP/GAME/TimeMachine/
-	cp $(RESOURCE_DIR)/FLASH0.ARK dist/PSP/GAME/TimeMachine/
-	cp $(CUSTOMIPL_DIR)/CIPL620.PRO $(CUSTOMIPL_DIR)/CIPL620.LME $(CUSTOMIPL_DIR)/CIPL639.PRO $(CUSTOMIPL_DIR)/CIPL639.LME dist/PSP/GAME/TimeMachine/
-	cp $(CUSTOMIPL_DIR)/CIPL500.M33 $(CUSTOMIPL_DIR)/CIPL550.M33 $(CUSTOMIPL_DIR)/CIPL570.M33 dist/PSP/GAME/TimeMachine/
-#	cp $(TM_FLASH_DIR)/FLASH500.M33 $(TM_FLASH_DIR)/FLASH550.M33 $(TM_FLASH_DIR)/FLASH570.M33 dist/PSP/GAME/TimeMachine/
+	cp Installer/EBOOT.PBP dist/TM.PKG dist/TimeMachine/
+	cp Type6Decrypt/tmtype6decrypt.prx dist/TimeMachine/
+	cp $(LIBS_DIR)/pspdecrypt.prx dist/TimeMachine/
+	cp $(LIBS_DIR)/vlf.prx dist/TimeMachine/
+	cp $(LIBS_DIR)/intraFont-vlf.prx dist/TimeMachine/
+	cp $(LIBS_DIR)/libpsardumper.prx dist/TimeMachine/
+	cp $(LIBS_DIR)/usbdevice.prx dist/TimeMachine/
+	cp $(TM_FLASH_DIR)/FLASH620.PRO $(TM_FLASH_DIR)/FLASH639.PRO $(TM_FLASH_DIR)/FLASH661.PRO dist/TimeMachine/
+	cp $(TM_FLASH_DIR)/FLASH620.LME $(TM_FLASH_DIR)/FLASH639.LME $(TM_FLASH_DIR)/FLASH661.LME dist/TimeMachine/
+	cp $(TM_FLASH_DIR)/FLASH0.TN dist/TimeMachine/
+	cp $(ARK150_DIR)/FLASH150.ARK $(ARK150_DIR)/LANG150.ARK dist/TimeMachine/
+	cp $(RESOURCE_DIR)/FLASH0.ARK dist/TimeMachine/
+	cp $(CUSTOMIPL_DIR)/CIPL620.PRO $(CUSTOMIPL_DIR)/CIPL620.LME $(CUSTOMIPL_DIR)/CIPL639.PRO $(CUSTOMIPL_DIR)/CIPL639.LME dist/TimeMachine/
+	cp $(CUSTOMIPL_DIR)/CIPL500.M33 $(CUSTOMIPL_DIR)/CIPL550.M33 $(CUSTOMIPL_DIR)/CIPL570.M33 dist/TimeMachine/
+#	cp $(TM_FLASH_DIR)/FLASH500.M33 $(TM_FLASH_DIR)/FLASH550.M33 $(TM_FLASH_DIR)/FLASH570.M33 dist/TimeMachine/
 
 clean:
 	$(MAKE) -C Type6Decrypt clean
