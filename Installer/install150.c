@@ -128,6 +128,22 @@ done:
     return result;
 }
 
+int ExtractTM150Package(void)
+{
+    static u8 buffer[16 * 1024];
+    return extractFiles("TM.PKG", "ms0:", tm150_files,
+                        sizeof(tm150_files) / sizeof(tm150_files[0]),
+                        buffer, sizeof(buffer), 1);
+}
+
+int ExtractFlash150Package(void)
+{
+    static u8 buffer[16 * 1024];
+    return extractFiles("FLASH150.ARK", ARK_DC_PATH_150, ark150_files,
+                        sizeof(ark150_files) / sizeof(ark150_files[0]),
+                        buffer, sizeof(buffer), 1);
+}
+
 static int readFile(const char *path, int offset, u8 *buffer, int capacity)
 {
     SceUID fd = sceIoOpen(path, PSP_O_RDONLY, 0);

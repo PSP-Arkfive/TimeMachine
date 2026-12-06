@@ -59,6 +59,15 @@ static int UpdateProgress(void *param)
     return VLF_EV_RET_REMOVE_HANDLERS;
 }
 
+int CompleteInstallProgress(void)
+{
+    static char text[] = "100%";
+    progress = 100;
+    int result = vlfGuiProgressBarSetProgress(progress_bar, 100);
+    vlfGuiSetText(progress_text, text);
+    return result;
+}
+
 void SetInstallProgress(int value)
 {
     if (value > 100)
@@ -97,10 +106,13 @@ int getReboot(u8 *input, u8 *output, int size, int capacity, int decompress);
 const char *GetRebootError(void);
 
 int WriteFile(char *file, void *buf, int size);
+extern int ExtractTM150Package(void);
+extern int ExtractFlash150Package(void);
 
 extern int selected_firmware;
 extern const char *selected_usbdevice_path;
 extern char boot_path[];
+void createFolders(char *firmware);
 
 char *TM_PATH[] = {
 	[TARGET_661_PRO] = "ms0:/TM/661PRO",
@@ -188,6 +200,14 @@ static const struct {
 	[TARGET_570_M33] = { "5.70", "570.PSAR", "570GO.PSAR", NULL /* "FLASH570.M33" */, "CIPL570.M33", 1, 0 },
 	[TARGET_660TT_ARK] = { "6.60", "660TT.PBP", "660TT.PBP", "FLASH0.ARK", NULL, 1, 11 },
 };
+
+int HasFlashPackage(int target)
+{
+	if (target == TARGET_150)
+		return 1;
+	return target >= TARGET_661_PRO && target <= TARGET_660TT_ARK &&
+	       firmware_files[target].archive != NULL;
+}
 
 
 int is5Dnum(char *str) {
@@ -293,6 +313,79 @@ static int tmFileIndex(const char *name)
 }
 
 #include "extract_archive.h"
+
+static int ensurePackageDirectory(const char *path)
+{
+    SceIoStat stat;
+    if (sceIoGetstat(path, &stat) >= 0)
+        return FIO_S_ISDIR(stat.st_mode) ? 0 : -1;
+    return sceIoMkdir(path, 0777);
+}
+
+int ExtractTMPackage(void)
+{
+    firmware_extract_error[0] = '\0';
+    StartInstallProgress("Extracting TM.PKG only...");
+
+    if (selected_firmware < 0 || selected_firmware > TARGET_660TT_ARK ||
+        !TM_PATH[selected_firmware])
+        return failExtractPrxs("Invalid firmware target for TM.PKG extraction", -1);
+
+    int model = kuKernelGetModel();
+    if (model < 0)
+        return failExtractPrxs("Could not determine PSP model", model);
+
+    int result = sceIoChdir(boot_path);
+    if (result < 0)
+        return failExtractPrxs("Could not enter installer directory", result);
+    if ((result = ensurePackageDirectory("ms0:/TM")) < 0 ||
+        (selected_firmware == TARGET_150 &&
+         (result = ensurePackageDirectory("ms0:/TM/DCARK")) < 0) ||
+        (result = ensurePackageDirectory(TM_PATH[selected_firmware])) < 0)
+        return failExtractPrxs("Could not create TM.PKG destination directory", result);
+
+    SetInstallProgress(5);
+    if ((selected_firmware == TARGET_150
+             ? ExtractTM150Package()
+             : extractArchive("TM.PKG", "ms0:", ARCHIVE_TM, model, 5, 99)) < 0)
+        return failExtractPrxs("TM.PKG is missing required modules or could not be extracted", -1);
+
+    SetInstallProgress(99);
+    SetInstallProgress(100);
+    return 0;
+}
+
+int ExtractFlashPackage(void)
+{
+    firmware_extract_error[0] = '\0';
+    StartInstallProgress("Extracting FLASH package only...");
+
+    if (!HasFlashPackage(selected_firmware) || !TM_PATH[selected_firmware])
+        return failExtractPrxs("No FLASH package is available for this firmware", -1);
+
+    int model = kuKernelGetModel();
+    if (model < 0)
+        return failExtractPrxs("Could not determine PSP model", model);
+
+    int result = sceIoChdir(boot_path);
+    if (result < 0)
+        return failExtractPrxs("Could not enter installer directory", result);
+
+    createFolders(NULL);
+    SetInstallProgress(5);
+    if (selected_firmware == TARGET_150)
+        result = ExtractFlash150Package();
+    else
+        result = extractArchive(firmware_files[selected_firmware].archive,
+                                TM_PATH[selected_firmware], ARCHIVE_CFW,
+                                model, 5, 99);
+    if (result < 0)
+        return failExtractPrxs("FLASH package is missing or could not be extracted", result);
+
+    SetInstallProgress(99);
+    SetInstallProgress(100);
+    return 0;
+}
 
 static int InstallUsbDevice(void)
 {
