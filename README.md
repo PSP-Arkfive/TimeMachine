@@ -11,7 +11,7 @@ Tool for installing and loading entire PSP firmware and CFW on Memory Stick.
 - Place the matching official updater at the root of `ms0:`: `620.PBP`,
   `639.PBP` or `661.PBP`. On PSP Go use its matching updater named
   `620GO.PBP`, `639GO.PBP` or `661GO.PBP` (the name without `GO` also works).
-  For 1.50 ARK use `150.PBP`.
+  For 1.50 ARK use `150.PBP`. You can obtain official updaters here: https://darthsternie.net/psp/
 - Each installation is stored separately under `ms0:/TM/`, for example
   `ms0:/TM/620PRO` or `ms0:/TM/639LME`.
 - The installer includes `usbdevice.prx` and installs it for PRO-D and LME-3.
