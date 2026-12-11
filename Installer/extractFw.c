@@ -130,6 +130,8 @@ char *TM_PATH[] = {
 	[TARGET_550_M33] = "ms0:/TM/550M33",
 	[TARGET_570_M33] = "ms0:/TM/570M33",
 	[TARGET_660TT_ARK] = "ms0:/TM/660TTARK",
+	[TARGET_502TT_M33] = "ms0:/TM/502TTM33",
+	[TARGET_555TT_M33] = "ms0:/TM/555TTM33",
 };
 
 static int writeExtractLog(const char *message)
@@ -199,13 +201,21 @@ static const struct {
 	// 5.70 shipped only preinstalled: raw PSAR files with named entries instead of tables
 	[TARGET_570_M33] = { "5.70", "570.PSAR", "570GO.PSAR", NULL /* "FLASH570.M33" */, "CIPL570.M33", 1, 0 },
 	[TARGET_660TT_ARK] = { "6.60", "660TT.PBP", "660TT.PBP", "FLASH0.ARK", NULL, 1, 11 },
+	[TARGET_502TT_M33] = { "5.02", "502TT.PBP", "502TT.PBP", "FLASH502TT.M33", "CIPL502TT.M33", 1, 9 },
+	[TARGET_555TT_M33] = { "5.55", "555TT.PBP", "555TT.PBP", "FLASH555TT.M33", "CIPL555TT.M33", 1, 9 },
 };
+
+static int isTestingToolTarget(int target)
+{
+	return target == TARGET_660TT_ARK || target == TARGET_502TT_M33 ||
+	       target == TARGET_555TT_M33;
+}
 
 int HasFlashPackage(int target)
 {
 	if (target == TARGET_150)
 		return 1;
-	return target >= TARGET_661_PRO && target <= TARGET_660TT_ARK &&
+	return target >= TARGET_661_PRO && target <= TARGET_555TT_M33 &&
 	       firmware_files[target].archive != NULL;
 }
 
@@ -327,7 +337,7 @@ int ExtractTMPackage(void)
     firmware_extract_error[0] = '\0';
     StartInstallProgress("Extracting TM.PKG only...");
 
-    if (selected_firmware < 0 || selected_firmware > TARGET_660TT_ARK ||
+    if (selected_firmware < 0 || selected_firmware > TARGET_555TT_M33 ||
         !TM_PATH[selected_firmware])
         return failExtractPrxs("Invalid firmware target for TM.PKG extraction", -1);
 
@@ -854,8 +864,9 @@ int ExtractFirmware(void)
             psar_start <= file_size && file_size - psar_start >= PSAR_BUFFER_SIZE &&
             sceIoLseek(fd, sfo_start, PSP_SEEK_SET) == sfo_start &&
             sceIoRead(fd, g_dataOut, sfo_end - sfo_start) == sfo_end - sfo_start &&
-            (selected_firmware == TARGET_660TT_ARK ?
-                validateTestingToolUpdaterSfo(g_dataOut, sfo_end - sfo_start) :
+            (isTestingToolTarget(selected_firmware) ?
+                validateTestingToolUpdaterSfo(g_dataOut, sfo_end - sfo_start,
+                                              firmware_files[selected_firmware].version) :
                 validateUpdaterSfo(g_dataOut, sfo_end - sfo_start,
                                    firmware_files[selected_firmware].version, model == PSP_GO)) == 0;
     }

@@ -2,6 +2,7 @@
 #define TM_UPDATER_H
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 static uint32_t updaterWord(const unsigned char *p)
@@ -11,8 +12,9 @@ static uint32_t updaterWord(const unsigned char *p)
 }
 
 static int validateUpdaterSfoFields(const unsigned char *sfo, unsigned int size,
-                                    const char *version, int is_go, int testing_tool)
+                                    const char *version, int is_go, const char *tt_version)
 {
+    int testing_tool = tt_version != NULL;
     if (size < 20 || memcmp(sfo, "\0PSF", 4) != 0)
         return -1;
     uint32_t keys = updaterWord(sfo + 8);
@@ -47,8 +49,11 @@ static int validateUpdaterSfoFields(const unsigned char *sfo, unsigned int size,
                 return -1;
             found_id = 1;
         } else if (testing_tool && strcmp(name, "TITLE") == 0) {
-            static const char title[] = "PSP\xe2\x84\xa2 Update ver 6.60\nTesting Tool Revision A";
-            if (found_title || length != sizeof(title) || memcmp(data, title, sizeof(title)) != 0)
+            char title[64];
+            int title_len = snprintf(title, sizeof(title),
+                                     "PSP\xe2\x84\xa2 Update ver %s\nTesting Tool Revision A", tt_version);
+            if (found_title || title_len < 0 || title_len >= (int)sizeof(title) ||
+                length != (uint32_t)title_len + 1 || memcmp(data, title, length) != 0)
                 return -1;
             found_title = 1;
         }
@@ -59,12 +64,13 @@ static int validateUpdaterSfoFields(const unsigned char *sfo, unsigned int size,
 static int validateUpdaterSfo(const unsigned char *sfo, unsigned int size,
                               const char *version, int is_go)
 {
-    return validateUpdaterSfoFields(sfo, size, version, is_go, 0);
+    return validateUpdaterSfoFields(sfo, size, version, is_go, NULL);
 }
 
-static int validateTestingToolUpdaterSfo(const unsigned char *sfo, unsigned int size)
+static int validateTestingToolUpdaterSfo(const unsigned char *sfo, unsigned int size,
+                                         const char *version)
 {
-    return validateUpdaterSfoFields(sfo, size, "9.99", 0, 1);
+    return validateUpdaterSfoFields(sfo, size, "9.99", 0, version);
 }
 
 #endif
