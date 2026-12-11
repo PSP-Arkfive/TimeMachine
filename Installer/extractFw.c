@@ -195,7 +195,7 @@ static const struct {
 	[TARGET_639_PRO] = { "6.39", "639.PBP", "639GO.PBP", "FLASH639.PRO", "CIPL639.PRO", 1, 9 },
 	[TARGET_639_LME] = { "6.39", "639.PBP", "639GO.PBP", "FLASH639.LME", "CIPL639.LME", 1, 9 },
 	[TARGET_500_M33] = { "5.00", "500.PBP", "500.PBP", "FLASH500.M33", "CIPL500.M33", 1, 9 },
-	[TARGET_550_M33] = { "5.50", "550.PBP", "550.PBP", NULL /* "FLASH550.M33" */, "CIPL550.M33", 1, 9 },
+	[TARGET_550_M33] = { "5.50", "550.PBP", "550.PBP", "FLASH550.M33", "CIPL550.M33", 1, 9 },
 	// 5.70 shipped only preinstalled: raw PSAR files with named entries instead of tables
 	[TARGET_570_M33] = { "5.70", "570.PSAR", "570GO.PSAR", NULL /* "FLASH570.M33" */, "CIPL570.M33", 1, 0 },
 	[TARGET_660TT_ARK] = { "6.60", "660TT.PBP", "660TT.PBP", "FLASH0.ARK", NULL, 1, 11 },
