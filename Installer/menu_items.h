@@ -29,7 +29,8 @@ static const FirmwareOption firmware_options[] = {
 	{ "ARK-5", "6.60 Testing Tool", TARGET_660TT_ARK, PSP_1000, PSP_1000, NULL },
 	{ "M33-7", "5.70", TARGET_570_M33, PSP_4000, PSP_GO, "/kd/usbdev.prx" },
 	{ "M33-7", "5.50", TARGET_550_M33, PSP_1000, PSP_3000, "/kd/usbdev.prx" },
-	{ "M33-7", "5.00", TARGET_500_M33, PSP_1000, PSP_3000, "/kd/usbdev.prx" }
+	{ "M33-7", "5.00", TARGET_500_M33, PSP_1000, PSP_3000, "/kd/usbdev.prx" },
+	{ "M33-7", "5.02 Testing Tool", TARGET_502TT_M33, PSP_1000, PSP_1000, NULL }
 };
 
 #define FIRMWARE_OPTION_COUNT (sizeof(firmware_options) / sizeof(firmware_options[0]))

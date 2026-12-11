@@ -114,6 +114,10 @@ int SysEventHandler(int eventId, char *eventName, void *param, int *result)
         if (getCfwName){
             char* cfw_name = getCfwName();
             unsigned int fw_ver = sceKernelDevkitVersion();
+            // sctrlHENIsToolKit (same NID as M33's sctrlHENIsTestingTool), absent in CFWs that don't implement it
+            int (*isToolKit)() = (int (*)())sctrlHENFindFunction("SystemControl", "SystemCtrlForKernel", 0x22A45DB7);
+            if (isToolKit && isToolKit() == PSP_TOOLKIT_TYPE_TEST)
+                fw_ver |= SYSCON_RESUME_FW_TESTINGTOOL_FLAG;
             sceSysconWriteScratchPad(SYSCON_SCRATCHPAD_RESUME_FW_ADDR, &fw_ver, sizeof(fw_ver));
             sceSysconWriteScratchPad(SYSCON_SCRATCHPAD_RESUME_CFW_ADDR, cfw_name, sizeof(unsigned int));
         }
