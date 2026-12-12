@@ -16,6 +16,9 @@ ARK150_ARCHIVE = $(RESOURCE_DIR)/ARK-150.zip
 ARK150_URL = https://github.com/psp-arkfive/ark-150/releases/download/latest/ARK-150.zip
 ARK5_ARCHIVE = $(RESOURCE_DIR)/ARK-5.zip
 ARK5_URL = https://github.com/PSP-Arkfive/ARK-5/releases/download/latest/ARK-5.zip
+M33_DIR = $(RESOURCE_DIR)/M33
+M33_ARCHIVE = $(RESOURCE_DIR)/M33-7.zip
+M33_URL = https://github.com/PSP-Arkfive/M33-7/releases/download/latest/M33-7.zip
 CUSTOMIPL_DIR = $(RESOURCE_DIR)/CustomIPL
 CUSTOMIPL_ARCHIVE = $(RESOURCE_DIR)/CustomIPL.zip
 CUSTOMIPL_URL = https://github.com/PSP-Arkfive/CustomIPL/releases/download/latest/CustomIPL.zip
@@ -34,11 +37,13 @@ installer:
 	curl --fail --location --silent --show-error "$(ARK150_URL)" -o "$(ARK150_ARCHIVE)"
 	curl --fail --location --silent --show-error "$(ARK5_URL)" -o "$(ARK5_ARCHIVE)"
 	curl --fail --location --silent --show-error "$(CUSTOMIPL_URL)" -o "$(CUSTOMIPL_ARCHIVE)"
+	curl --fail --location --silent --show-error "$(M33_URL)" -o "$(M33_ARCHIVE)"
 	unzip -o "$(LIBS_ARCHIVE)" -d "$(LIBS_DIR)"
 	unzip -o "$(TM_FLASH_DIR)/PRO-D.zip" -d "$(TM_FLASH_DIR)"
 	unzip -o "$(TM_FLASH_DIR)/LME-3.zip" -d "$(TM_FLASH_DIR)"
 	unzip -o "$(TM_FLASH_DIR)/TN-V2.zip" -d "$(TM_FLASH_DIR)"
 	unzip -o "$(ARK150_ARCHIVE)" FLASH150.ARK LANG150.ARK -d "$(ARK150_DIR)"
+	unzip -o "$(M33_ARCHIVE)" FLASH500.M33 FLASH550.M33 FLASH570.M33 FLASH502TT.M33 FLASH555TT.M33 -d "$(M33_DIR)"
 	unzip -o "$(ARK5_ARCHIVE)" FLASH0.ARK -d "$(RESOURCE_DIR)"
 	unzip -o "$(CUSTOMIPL_ARCHIVE)" "CustomIPL/CIPL620.PRO" "CustomIPL/CIPL620.LME" "CustomIPL/CIPL639.PRO" "CustomIPL/CIPL639.LME" "CustomIPL/CIPL500.M33" "CustomIPL/CIPL550.M33" "CustomIPL/CIPL570.M33" "CustomIPL/CIPL502TT.M33" "CustomIPL/CIPL555TT.M33" -d "$(RESOURCE_DIR)"
 	$(MAKE) -C Type6Decrypt
@@ -126,7 +131,7 @@ copy-dist:
 	cp $(RESOURCE_DIR)/FLASH0.ARK dist/TimeMachine/
 	cp $(CUSTOMIPL_DIR)/CIPL620.PRO $(CUSTOMIPL_DIR)/CIPL620.LME $(CUSTOMIPL_DIR)/CIPL639.PRO $(CUSTOMIPL_DIR)/CIPL639.LME dist/TimeMachine/
 	cp $(CUSTOMIPL_DIR)/CIPL500.M33 $(CUSTOMIPL_DIR)/CIPL550.M33 $(CUSTOMIPL_DIR)/CIPL570.M33 $(CUSTOMIPL_DIR)/CIPL502TT.M33 $(CUSTOMIPL_DIR)/CIPL555TT.M33 dist/TimeMachine/
-#	cp $(TM_FLASH_DIR)/FLASH500.M33 $(TM_FLASH_DIR)/FLASH550.M33 $(TM_FLASH_DIR)/FLASH570.M33 dist/TimeMachine/
+	cp $(M33_DIR)/FLASH500.M33 $(M33_DIR)/FLASH550.M33 $(M33_DIR)/FLASH570.M33 $(M33_DIR)/FLASH502TT.M33 $(M33_DIR)/FLASH555TT.M33 dist/TimeMachine/
 
 clean:
 	$(MAKE) -C Type6Decrypt clean
