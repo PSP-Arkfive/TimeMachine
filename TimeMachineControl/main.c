@@ -16,6 +16,8 @@
 
 #include "flashemu.h"
 
+int sceSysconWriteScratchPad(int dest, void *src, int size);
+
 PSP_MODULE_INFO("TimeMachine_Control", PSP_MODULE_KERNEL | PSP_MODULE_SINGLE_START | PSP_MODULE_SINGLE_LOAD | PSP_MODULE_NO_STOP, 1, 0);
 
 int psp_model = 0;
@@ -58,8 +60,9 @@ int OnModuleStart(SceModule *mod)
     else if (strcmp(moduleName, "sceMediaSync") == 0)
     {
         u32 address = mod->text_addr + 0x135c;
-        // 5.00 mediasync doesn't scan flash0, there is nothing to patch
-        if (!strncmp(tm_path, "ms0:/TM/500", 11))
+        // 5.00 and 5.02TT mediasync don't scan flash0
+        if (!strncmp(tm_path, "ms0:/TM/500", 11) ||
+            !strncmp(tm_path, "ms0:/TM/502TT", 13))
             return previous ? previous(mod) : 0;
         if (tmUsesSignatureScan()) {
             static const u32 signature[] = {
