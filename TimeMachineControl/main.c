@@ -16,7 +16,6 @@
 
 #include "flashemu.h"
 
-int sceSysconWriteScratchPad(int dest, void *src, int size);
 
 PSP_MODULE_INFO("TimeMachine_Control", PSP_MODULE_KERNEL | PSP_MODULE_SINGLE_START | PSP_MODULE_SINGLE_LOAD | PSP_MODULE_NO_STOP, 1, 0);
 
