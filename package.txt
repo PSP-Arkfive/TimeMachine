@@ -30,3 +30,5 @@
 /TM/570M33/tmhlpr.prx,dist/TM/570M33/tmhlpr.prx
 /TM/502TTM33/reboot.prx,dist/TM/502TTM33/reboot.prx
 /TM/502TTM33/tmhlpr.prx,dist/TM/502TTM33/tmhlpr.prx
+/TM/555TTM33/reboot.prx,dist/TM/555TTM33/reboot.prx
+/TM/555TTM33/tmhlpr.prx,dist/TM/555TTM33/tmhlpr.prx

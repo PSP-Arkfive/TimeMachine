@@ -40,7 +40,7 @@ installer:
 	unzip -o "$(TM_FLASH_DIR)/TN-V2.zip" -d "$(TM_FLASH_DIR)"
 	unzip -o "$(ARK150_ARCHIVE)" FLASH150.ARK LANG150.ARK -d "$(ARK150_DIR)"
 	unzip -o "$(ARK5_ARCHIVE)" FLASH0.ARK -d "$(RESOURCE_DIR)"
-	unzip -o "$(CUSTOMIPL_ARCHIVE)" "CustomIPL/CIPL620.PRO" "CustomIPL/CIPL620.LME" "CustomIPL/CIPL639.PRO" "CustomIPL/CIPL639.LME" "CustomIPL/CIPL500.M33" "CustomIPL/CIPL550.M33" "CustomIPL/CIPL570.M33" "CustomIPL/CIPL502TT.M33" -d "$(RESOURCE_DIR)"
+	unzip -o "$(CUSTOMIPL_ARCHIVE)" "CustomIPL/CIPL620.PRO" "CustomIPL/CIPL620.LME" "CustomIPL/CIPL639.PRO" "CustomIPL/CIPL639.LME" "CustomIPL/CIPL500.M33" "CustomIPL/CIPL550.M33" "CustomIPL/CIPL570.M33" "CustomIPL/CIPL502TT.M33" "CustomIPL/CIPL555TT.M33" -d "$(RESOURCE_DIR)"
 	$(MAKE) -C Type6Decrypt
 	$(MAKE) -C Installer
 
@@ -67,7 +67,7 @@ cfw-psp:
 			$(MAKE) -C "$$dir/TimeMachineHelper"; \
 		done; \
 	done
-	@set -e; for fw in 500 550 570 502TT; do \
+	@set -e; for fw in 500 550 570 502TT 555TT; do \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/Rebootex"; \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/Reboot"; \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/TimeMachineHelper"; \
@@ -102,7 +102,7 @@ copy-dist:
 		cp "CFW/PSP/$$cfw/$$fw/Reboot/reboot.prx" \
 		   "CFW/PSP/$$cfw/$$fw/TimeMachineHelper/tmhlpr.prx" "dist/TM/$$fw$$cfw/"; \
 	done; done
-	@set -e; for fw in 500 550 570 502TT; do \
+	@set -e; for fw in 500 550 570 502TT 555TT; do \
 		mkdir -p "dist/TM/$${fw}M33"; \
 		cp "CFW/PSP/M33/$$fw/Reboot/reboot.prx" \
 		   "CFW/PSP/M33/$$fw/TimeMachineHelper/tmhlpr.prx" "dist/TM/$${fw}M33/"; \
@@ -125,7 +125,7 @@ copy-dist:
 	cp $(ARK150_DIR)/FLASH150.ARK $(ARK150_DIR)/LANG150.ARK dist/TimeMachine/
 	cp $(RESOURCE_DIR)/FLASH0.ARK dist/TimeMachine/
 	cp $(CUSTOMIPL_DIR)/CIPL620.PRO $(CUSTOMIPL_DIR)/CIPL620.LME $(CUSTOMIPL_DIR)/CIPL639.PRO $(CUSTOMIPL_DIR)/CIPL639.LME dist/TimeMachine/
-	cp $(CUSTOMIPL_DIR)/CIPL500.M33 $(CUSTOMIPL_DIR)/CIPL550.M33 $(CUSTOMIPL_DIR)/CIPL570.M33 $(CUSTOMIPL_DIR)/CIPL502TT.M33 dist/TimeMachine/
+	cp $(CUSTOMIPL_DIR)/CIPL500.M33 $(CUSTOMIPL_DIR)/CIPL550.M33 $(CUSTOMIPL_DIR)/CIPL570.M33 $(CUSTOMIPL_DIR)/CIPL502TT.M33 $(CUSTOMIPL_DIR)/CIPL555TT.M33 dist/TimeMachine/
 #	cp $(TM_FLASH_DIR)/FLASH500.M33 $(TM_FLASH_DIR)/FLASH550.M33 $(TM_FLASH_DIR)/FLASH570.M33 dist/TimeMachine/
 
 clean:
@@ -152,7 +152,7 @@ clean:
 		$(MAKE) -C "CFW/PSP/$$cfw/$$fw/Reboot" clean; \
 		$(MAKE) -C "CFW/PSP/$$cfw/$$fw/TimeMachineHelper" clean; \
 	done; done
-	@set -e; for fw in 500 550 570 502TT; do \
+	@set -e; for fw in 500 550 570 502TT 555TT; do \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/Rebootex" clean; \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/Reboot" clean; \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/TimeMachineHelper" clean; \

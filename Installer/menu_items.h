@@ -30,6 +30,7 @@ static const FirmwareOption firmware_options[] = {
 	{ "M33-7", "5.70", TARGET_570_M33, PSP_4000, PSP_GO, "/kd/usbdev.prx" },
 	{ "M33-7", "5.50", TARGET_550_M33, PSP_1000, PSP_3000, "/kd/usbdev.prx" },
 	{ "M33-7", "5.00", TARGET_500_M33, PSP_1000, PSP_3000, "/kd/usbdev.prx" },
+	{ "M33-7", "5.55 Testing Tool", TARGET_555TT_M33, PSP_1000, PSP_1000, NULL },
 	{ "M33-7", "5.02 Testing Tool", TARGET_502TT_M33, PSP_1000, PSP_1000, NULL }
 };
 
