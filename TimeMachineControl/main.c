@@ -59,9 +59,8 @@ int OnModuleStart(SceModule *mod)
     else if (strcmp(moduleName, "sceMediaSync") == 0)
     {
         u32 address = mod->text_addr + 0x135c;
-        // 5.00 and 5.02TT mediasync don't scan flash0
-        if (!strncmp(tm_path, "ms0:/TM/500", 11) ||
-            !strncmp(tm_path, "ms0:/TM/502TT", 13))
+        // in FW bellow 5.50 mediasync doesn't scan flash0
+        if (sceKernelDevkitVersion() < FW_550)
             return previous ? previous(mod) : 0;
         if (tmUsesSignatureScan()) {
             static const u32 signature[] = {
