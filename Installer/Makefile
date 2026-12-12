@@ -32,6 +32,6 @@ PSP_EF_AWARE=1
 
 all: $(TARGET).prx
 
-extractFw.o: psar_table.h cipl_package.h extract_archive.h
+extractFw.o: psar_table.h cipl_package.h extract_archive.h updater.h
 
 include $(PSPSDK)/lib/build.mak

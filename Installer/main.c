@@ -4,6 +4,7 @@
 #include <pspsdk.h>
 #include <pspkernel.h>
 #include <psptypes.h>
+#include <pspctrl.h>
 #include <pspgum.h>
 
 #include <vlf.h>
@@ -29,9 +30,35 @@ static int psp_model;
 static char *cfw_names[FIRMWARE_OPTION_COUNT];
 static const FirmwareOption *available_firmwares[FIRMWARE_OPTION_COUNT];
 static char *firmware_names[FIRMWARE_OPTION_COUNT];
+static char package_firmware_names[FIRMWARE_OPTION_COUNT][32];
 static int cfw_count;
 static int firmware_count;
 static char *cefs[] = { "Install Time Machine for PS Vita" };
+static char extract_tm_only_option[] = "Extract TM.PKG only";
+static char extract_flash_only_option[] = "Extract FLASH package only";
+static int secret_tools_unlocked;
+enum {
+	INSTALL_MODE_FULL,
+	INSTALL_MODE_TM_PACKAGE,
+	INSTALL_MODE_FLASH_PACKAGE
+};
+static int install_mode;
+
+static unsigned int controller_buttons(void)
+{
+	SceCtrlData pad;
+	memset(&pad, 0, sizeof(pad));
+	if (sceCtrlPeekBufferPositive(&pad, 1) <= 0)
+		return 0;
+	return pad.Buttons;
+}
+
+static int secret_combo_pressed(void)
+{
+	unsigned int secret_combo =
+		PSP_CTRL_LTRIGGER | PSP_CTRL_RTRIGGER | PSP_CTRL_TRIANGLE;
+	return (controller_buttons() & secret_combo) == secret_combo;
+}
 
 int OnCancelInstall(int enter) {
 
@@ -45,6 +72,10 @@ extern char *GetFirmwareExtractError(void);
 extern void FreeFirmwareBuffers(void);
 extern void RemoveInstallProgress(void);
 extern void InstallVita();
+extern int CompleteInstallProgress(void);
+extern int ExtractTMPackage(void);
+extern int ExtractFlashPackage(void);
+extern int HasFlashPackage(int target);
 int main_menu(void);
 
 static int OnPreviousPage(int page) {
@@ -56,6 +87,8 @@ static int OnPreviousPage(int page) {
 static int finish_text;
 static char finish_message[160];
 static char *finish_options[] = { "Back to main menu", "Exit" };
+static int finish_progress_delay_pending;
+static int finish_progress_error;
 
 static int OnReturnToMainMenu(void *param) {
 	vlfGuiBottomDialog(VLF_DI_CANCEL, -1, 1, 0, VLF_DEFAULT, OnCancelInstall);
@@ -78,11 +111,28 @@ static int OnInstallChoice(int sel) {
 
 static int OnInstallFinish(void *param) {
 	int result = *(int *)param;
+	if (result == 0 && install_mode != INSTALL_MODE_FULL &&
+	    !finish_progress_delay_pending) {
+		finish_progress_error = CompleteInstallProgress();
+		finish_progress_delay_pending = 1;
+		return VLF_EV_RET_DELAY | (500 << 16);
+	}
+	finish_progress_delay_pending = 0;
 	char *error = GetFirmwareExtractError();
 	RemoveInstallProgress();
-	if (result == 0)
-		snprintf(finish_message, sizeof(finish_message), "Installation complete.");
-	else if (error && error[0])
+	if (result == 0) {
+		const char *message = "Installation complete.";
+		if (install_mode == INSTALL_MODE_TM_PACKAGE)
+			message = "TM.PKG extraction complete.";
+		else if (install_mode == INSTALL_MODE_FLASH_PACKAGE)
+			message = "FLASH package extraction complete.";
+		if (finish_progress_error < 0)
+			snprintf(finish_message, sizeof(finish_message),
+			         "Extraction complete; progress update failed (%d).",
+			         finish_progress_error);
+		else
+			snprintf(finish_message, sizeof(finish_message), "%s", message);
+	} else if (error && error[0])
 		snprintf(finish_message, sizeof(finish_message), "Error: %.150s", error);
 	else
 		snprintf(finish_message, sizeof(finish_message), "Installation failed.");
@@ -97,17 +147,25 @@ int install_thread(SceSize args, void *argp) {
 		g_running = 0;
 	} else {
 		static int result;
-		result = ExtractFirmware();
+		if (install_mode == INSTALL_MODE_TM_PACKAGE)
+			result = ExtractTMPackage();
+		else if (install_mode == INSTALL_MODE_FLASH_PACKAGE)
+			result = ExtractFlashPackage();
+		else
+			result = ExtractFirmware();
 		FreeFirmwareBuffers();
 		if (result == 0)
 			sceKernelDelayThread(500000);
-		vlfGuiAddEventHandler(0, -1, OnInstallFinish, &result);
+		vlfGuiAddEventHandler(0, install_mode == INSTALL_MODE_FULL ? -1 : 0,
+		                      OnInstallFinish, &result);
 	}
 	return sceKernelExitDeleteThread(0);
 
 }
 
 int ExtractFW(int sel) { 
+	finish_progress_delay_pending = 0;
+	finish_progress_error = 0;
 	int install_thid = sceKernelCreateThread("install_thread", install_thread, 0x18, 0x10000, 0, NULL);
 	if (install_thid < 0) {
 		vlfGuiMessageDialog("Failed to create installer thread.", 1);
@@ -135,6 +193,8 @@ int LoadStartModule(char *module, int partition)
 int start_firmware_install(int sel) {
 	selected_firmware = available_firmwares[sel]->target;
 	selected_usbdevice_path = available_firmwares[sel]->usbdevice_path;
+	if (install_mode != INSTALL_MODE_FULL)
+		return ExtractFW(sel);
 	const char *missing = CheckFirmwareInputs();
 	if (missing) {
 		vlfGuiMessageDialog((char *)missing, 1);
@@ -144,13 +204,43 @@ int start_firmware_install(int sel) {
 }
 
 int firmware_select(int sel) {
+	install_mode = INSTALL_MODE_FULL;
+	if (secret_tools_unlocked) {
+		if (strcmp(cfw_names[sel], extract_tm_only_option) == 0)
+			install_mode = INSTALL_MODE_TM_PACKAGE;
+		else if (strcmp(cfw_names[sel], extract_flash_only_option) == 0)
+			install_mode = INSTALL_MODE_FLASH_PACKAGE;
+	}
 	firmware_count = 0;
 	for (unsigned int i = 0; i < FIRMWARE_OPTION_COUNT; i++) {
-		if (psp_model <= firmware_options[i].max_model &&
-		    strcmp(cfw_names[sel], firmware_options[i].cfw) == 0) {
-			available_firmwares[firmware_count] = &firmware_options[i];
-			firmware_names[firmware_count++] = firmware_options[i].name;
+		if (psp_model < firmware_options[i].min_model ||
+		    psp_model > firmware_options[i].max_model ||
+		    (install_mode == INSTALL_MODE_FULL &&
+		     strcmp(cfw_names[sel], firmware_options[i].cfw) != 0) ||
+		    (install_mode == INSTALL_MODE_FLASH_PACKAGE &&
+		     !HasFlashPackage(firmware_options[i].target)))
+			continue;
+		available_firmwares[firmware_count] = &firmware_options[i];
+		if (install_mode != INSTALL_MODE_FULL) {
+			int written = snprintf(package_firmware_names[firmware_count],
+			                       sizeof(package_firmware_names[firmware_count]),
+			                       "%s %s", firmware_options[i].cfw,
+			                       firmware_options[i].name);
+			if (written < 0 ||
+			    written >= (int)sizeof(package_firmware_names[firmware_count])) {
+				vlfGuiMessageDialog("Firmware menu label is too long.", 1);
+				return 0;
+			}
+			firmware_names[firmware_count] =
+				package_firmware_names[firmware_count];
+		} else {
+			firmware_names[firmware_count] = firmware_options[i].name;
 		}
+		firmware_count++;
+	}
+	if (!firmware_count) {
+		vlfGuiMessageDialog("No firmware supports this PSP model.", 1);
+		return 0;
 	}
 	vlfGuiCancelNextPageControl();
 	vlfGuiCancelCentralMenu();
@@ -163,12 +253,14 @@ int firmware_select(int sel) {
 
 int main_menu() {
 	vlfGuiCancelCentralMenu();
+	install_mode = INSTALL_MODE_FULL;
 	if (is_psvita) {
 		vlfGuiCentralMenu(1, cefs, 0, ExtractFW, 10, 10);
 	} else {
 		cfw_count = 0;
 		for (unsigned int i = 0; i < FIRMWARE_OPTION_COUNT; i++) {
-			if (psp_model > firmware_options[i].max_model)
+			if (psp_model < firmware_options[i].min_model ||
+			    psp_model > firmware_options[i].max_model)
 				continue;
 			int j;
 			for (j = 0; j < cfw_count; j++)
@@ -177,6 +269,10 @@ int main_menu() {
 			if (j == cfw_count)
 				cfw_names[cfw_count++] = firmware_options[i].cfw;
 		}
+		if (secret_tools_unlocked && cfw_count < FIRMWARE_OPTION_COUNT)
+			cfw_names[cfw_count++] = extract_tm_only_option;
+		if (secret_tools_unlocked && cfw_count < FIRMWARE_OPTION_COUNT)
+			cfw_names[cfw_count++] = extract_flash_only_option;
 		if (!cfw_count) {
 			vlfGuiMessageDialog("No firmware supports this PSP model.", 1);
 			g_running = 0;
@@ -222,9 +318,19 @@ int isVita(){
 int app_main(int args, char *argv[]) {
 
 	is_psvita = isVita();
+	if (!is_psvita) {
+		sceCtrlSetSamplingCycle(0);
+		sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
+	}
 	setup_ui();
 
 	if (!is_psvita) {
+		for (int i = 0; i < 50 && !secret_tools_unlocked; i++) {
+			secret_tools_unlocked = secret_combo_pressed();
+			if (!secret_tools_unlocked)
+				sceKernelDelayThread(10000);
+		}
+
 		psp_model = kuKernelGetModel();
 		if (psp_model < 0) {
 			vlfGuiMessageDialog("Failed to determine PSP model.", 1);
@@ -244,7 +350,13 @@ int app_main(int args, char *argv[]) {
 	
 	main_menu();
 	
-	while(g_running) { vlfGuiDrawFrame(); }
+	while(g_running) {
+		if (!is_psvita && !secret_tools_unlocked && secret_combo_pressed()) {
+			secret_tools_unlocked = 1;
+			main_menu();
+		}
+		vlfGuiDrawFrame();
+	}
 	sceKernelExitGame();
 	return 0;
 }

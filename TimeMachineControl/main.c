@@ -58,8 +58,10 @@ int OnModuleStart(SceModule *mod)
     else if (strcmp(moduleName, "sceMediaSync") == 0)
     {
         u32 address = mod->text_addr + 0x135c;
-        if (!strncmp(tm_path, "ms0:/TM/620", 11) ||
-            !strncmp(tm_path, "ms0:/TM/639", 11)) {
+        // 5.00 mediasync doesn't scan flash0, there is nothing to patch
+        if (!strncmp(tm_path, "ms0:/TM/500", 11))
+            return previous ? previous(mod) : 0;
+        if (tmUsesSignatureScan()) {
             static const u32 signature[] = {
                 0x27bdfe60, 0x3c037361, 0x3c052f3a, 0x3c09002f,
                 0x34686c66, 0x34a73068, 0x3526646b, 0x27a40170
@@ -109,6 +111,10 @@ int SysEventHandler(int eventId, char *eventName, void *param, int *result)
         if (getCfwName){
             char* cfw_name = getCfwName();
             unsigned int fw_ver = sceKernelDevkitVersion();
+            // sctrlHENIsToolKit (same NID as M33's sctrlHENIsTestingTool), absent in CFWs that don't implement it
+            int (*isToolKit)() = (int (*)())sctrlHENFindFunction("SystemControl", "SystemCtrlForKernel", 0x22A45DB7);
+            if (isToolKit && isToolKit() == PSP_TOOLKIT_TYPE_TEST)
+                fw_ver |= SYSCON_RESUME_FW_TESTINGTOOL_FLAG;
             sceSysconWriteScratchPad(SYSCON_SCRATCHPAD_RESUME_FW_ADDR, &fw_ver, sizeof(fw_ver));
             sceSysconWriteScratchPad(SYSCON_SCRATCHPAD_RESUME_CFW_ADDR, cfw_name, sizeof(unsigned int));
         }

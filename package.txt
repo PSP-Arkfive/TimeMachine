@@ -2,6 +2,8 @@
 /TM/tmvita.prx,dist/TM/tmvita.prx
 /TM/DCARK/reboot.prx,dist/TM/DCARK/reboot.prx
 /TM/DCARK/tmhlpr.prx,dist/TM/DCARK/tmhlpr.prx
+/TM/660TTARK/reboot.prx,dist/TM/660TTARK/reboot.prx
+/TM/660TTARK/tmhlpr.prx,dist/TM/660TTARK/tmhlpr.prx
 /TM/DCARK/150/reboot150.prx,dist/TM/DCARK/150/reboot150.prx
 /TM/DCARK/150/tmctrl150.prx,dist/TM/DCARK/150/tmctrl150.prx
 /TM/V661ARK/reboot.prx,dist/TM/V661ARK/reboot.prx
@@ -20,3 +22,13 @@
 /TM/639PRO/tmhlpr.prx,dist/TM/639PRO/tmhlpr.prx
 /TM/639LME/reboot.prx,dist/TM/639LME/reboot.prx
 /TM/639LME/tmhlpr.prx,dist/TM/639LME/tmhlpr.prx
+/TM/500M33/reboot.prx,dist/TM/500M33/reboot.prx
+/TM/500M33/tmhlpr.prx,dist/TM/500M33/tmhlpr.prx
+/TM/550M33/reboot.prx,dist/TM/550M33/reboot.prx
+/TM/550M33/tmhlpr.prx,dist/TM/550M33/tmhlpr.prx
+/TM/570M33/reboot.prx,dist/TM/570M33/reboot.prx
+/TM/570M33/tmhlpr.prx,dist/TM/570M33/tmhlpr.prx
+/TM/502TTM33/reboot.prx,dist/TM/502TTM33/reboot.prx
+/TM/502TTM33/tmhlpr.prx,dist/TM/502TTM33/tmhlpr.prx
+/TM/555TTM33/reboot.prx,dist/TM/555TTM33/reboot.prx
+/TM/555TTM33/tmhlpr.prx,dist/TM/555TTM33/tmhlpr.prx
