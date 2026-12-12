@@ -21,9 +21,6 @@ PSP_MODULE_INFO("TimeMachine_Control", PSP_MODULE_KERNEL | PSP_MODULE_SINGLE_STA
 int psp_model = 0;
 char *tm_path = NULL;
 
-// TODO: sdk
-int sceSysconWriteScratchPad(int dest, void *src, int size);
-
 int SysEventHandler(int eventId, char *eventName, void *param, int *result);
 
 PspSysEventHandler sysEventHandler =
@@ -114,9 +111,8 @@ int SysEventHandler(int eventId, char *eventName, void *param, int *result)
         if (getCfwName){
             char* cfw_name = getCfwName();
             unsigned int fw_ver = sceKernelDevkitVersion();
-            // sctrlHENIsToolKit (same NID as M33's sctrlHENIsTestingTool), absent in CFWs that don't implement it
-            int (*isToolKit)() = (int (*)())sctrlHENFindFunction("SystemControl", "SystemCtrlForKernel", 0x22A45DB7);
-            if (isToolKit && isToolKit() == PSP_TOOLKIT_TYPE_TEST)
+            // tm_path is ms0:/TM/<3 digit fw>[TT]<cfw>
+            if (!strncmp(tm_path, "ms0:/TM/", 8) && tm_path[11] == 'T' && tm_path[12] == 'T')
                 fw_ver |= SYSCON_RESUME_FW_TESTINGTOOL_FLAG;
             sceSysconWriteScratchPad(SYSCON_SCRATCHPAD_RESUME_FW_ADDR, &fw_ver, sizeof(fw_ver));
             sceSysconWriteScratchPad(SYSCON_SCRATCHPAD_RESUME_CFW_ADDR, cfw_name, sizeof(unsigned int));
