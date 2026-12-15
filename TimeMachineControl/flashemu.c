@@ -41,13 +41,6 @@ typedef struct FlashEmuPrivate
     } uni;
 } FlashEmuPrivate;
 
-// cptbl ciso data
-/*CisoFile g_ciso_file = {
-    .read_data = &read_cptbl_ciso,
-    .memalign = &oe_memalign, // oe_memalign is only available in ARK
-    .free = &oe_free,
-};*/
-
 unsigned char block_buf[2048]; // 2K blocks
 unsigned char dec_buf[2048];
 uint32_t idx_cache[64];
@@ -90,33 +83,18 @@ u32 findTargetFunction(SceModule *mod, const u32 *signature, unsigned int words)
     return found;
 }
 
-// Firmwares whose module layout is located by signature instead of fixed offsets
-int tmUsesSignatureScan(void)
-{
-    static const char *const fws[] = { "500", "550", "570", "620", "639", "660TT", "502TT", "555TT" };
-    for (unsigned int i = 0; i < sizeof(fws) / sizeof(fws[0]); i++) {
-        if (!strncmp(tm_path, "ms0:/TM/", 8) && !strncmp(tm_path + 8, fws[i], strlen(fws[i])))
-            return 1;
-    }
-    return 0;
-}
-
 SceIoDeviceEntry *getDeviceEntry(char *alias)
 {
     if (!parsealias)
     {
-         SceModule *mod = sceKernelFindModuleByName("sceIOFileManager");
-         if (!mod) return NULL;
-         if (tmUsesSignatureScan()) {
-             static const u32 signature[] = {
-                 0x27bdffd0, 0xafb00020, 0x00808021, 0xafbf002c,
-                 0xafb20028, 0xafb10024, 0x80820000, 0x24040020
-             };
-             parsealias = (void *)findTargetFunction(mod, signature, sizeof(signature) / sizeof(signature[0]));
-             if (!parsealias) return NULL;
-         } else {
-             parsealias = (void *)(mod->text_addr + 0x35D0);
-         }
+        SceModule *mod = sceKernelFindModuleByName("sceIOFileManager");
+        if (!mod) return NULL;
+        static const u32 signature[] = {
+            0x27bdffd0, 0xafb00020, 0x00808021, 0xafbf002c,
+            0xafb20028, 0xafb10024, 0x80820000, 0x24040020
+        };
+        parsealias = (void *)findTargetFunction(mod, signature, sizeof(signature) / sizeof(signature[0]));
+        if (!parsealias) return NULL;
     }
     
     unsigned int *u = parsealias(alias);
@@ -142,12 +120,12 @@ SceIoDeviceEntry *getMSEntry()
 }
 
 
-static void SetupFakeIob(FakeIob *fake_iob, SceIoIob *iob, SceIoDeviceEntry *de, void *arg)
+static void SetupSceIoIob(SceIoIob *fake_iob, SceIoIob *iob, SceIoDeviceEntry *de, void *arg)
 {
-    memcpy(fake_iob, iob, sizeof(*fake_iob));
-    fake_iob->i_unit = 0;
-    fake_iob->i_de = de;
-    fake_iob->i_private = arg;
+    memcpy(fake_iob, iob, sizeof(SceIoIob));
+    fake_iob->fs_num = 0;
+    fake_iob->drv = de;
+    fake_iob->arg = arg;
 }
 
 static void BuildPath(char *buf, const char *file)
@@ -219,15 +197,15 @@ static int FlashEmu_IoChdir(SceIoIob *iob, const char *dir)
 {
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, iob->arg);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, iob->arg);
     
     char ms_path[260];
     BuildPath(ms_path, dir);
     
     int ret = ms0->drv->funcs->IoChdir((void *)&fake_iob, ms_path);
     
-    iob->arg = fake_iob.i_private;
+    iob->arg = fake_iob.arg;
 
     return ret;
 }
@@ -236,8 +214,8 @@ static int FlashEmu_IoRename(SceIoIob *iob, const char *oldname, const char *new
 {
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, iob->arg);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, iob->arg);
     
     char ms_oldname[260];
     BuildPath(ms_oldname, oldname);
@@ -247,7 +225,7 @@ static int FlashEmu_IoRename(SceIoIob *iob, const char *oldname, const char *new
     
     int ret = ms0->drv->funcs->IoRename((void *)&fake_iob, ms_oldname, ms_newname);
     
-    iob->arg = fake_iob.i_private;
+    iob->arg = fake_iob.arg;
 
     return ret;
 }
@@ -256,15 +234,15 @@ static int FlashEmu_IoChstat(SceIoIob *iob, const char *file, SceIoStat *stat, i
 {
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, iob->arg);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, iob->arg);
     
     char ms_path[260];
     BuildPath(ms_path, file);
     
     int ret = ms0->drv->funcs->IoChstat((void *)&fake_iob, ms_path, stat, bits);
     
-    iob->arg = fake_iob.i_private;
+    iob->arg = fake_iob.arg;
 
     return ret;
 }
@@ -273,14 +251,14 @@ static int FlashEmu_IoGetstat(SceIoIob *iob, const char *file, SceIoStat *stat)
 {
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, iob->arg);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, iob->arg);
     
     char ms_path[260];
     BuildPath(ms_path, file);
     
     int ret = ms0->drv->funcs->IoGetstat((void *)&fake_iob, ms_path, stat);	
-    iob->arg = fake_iob.i_private;
+    iob->arg = fake_iob.arg;
 
     return ret;
 }
@@ -292,12 +270,12 @@ static int FlashEmu_IoDread(SceIoIob *iob, SceIoDirent *dir)
 
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, iob->arg);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, iob->arg);
 
     int ret = ms0->drv->funcs->IoDread((void *)&fake_iob, dir);
     
-    iob->arg = fake_iob.i_private;
+    iob->arg = fake_iob.arg;
 
     return ret;
 }
@@ -306,12 +284,12 @@ static int FlashEmu_IoDclose(SceIoIob *iob)
 {
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, iob->arg);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, iob->arg);
     
     int ret = ms0->drv->funcs->IoDclose((void *)&fake_iob);
     
-    iob->arg = fake_iob.i_private;
+    iob->arg = fake_iob.arg;
 
     return ret;
 }
@@ -320,14 +298,14 @@ static int FlashEmu_IoDopen(SceIoIob *iob, const char *dir)
 {
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, iob->arg);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, iob->arg);
     
     char ms_path[260];
     BuildPath(ms_path, dir);
     
     int ret = ms0->drv->funcs->IoDopen((void *)&fake_iob, ms_path);	
-    iob->arg = fake_iob.i_private;
+    iob->arg = fake_iob.arg;
 
     return ret;
 }
@@ -336,15 +314,15 @@ static int FlashEmu_IoRmdir(SceIoIob *iob, const char *dir)
 {
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, iob->arg);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, iob->arg);
     
     char ms_path[260];
     BuildPath(ms_path, dir);
     
     int ret = ms0->drv->funcs->IoRmdir((void *)&fake_iob, ms_path);
     
-    iob->arg = fake_iob.i_private;
+    iob->arg = fake_iob.arg;
 
     return ret;
 }
@@ -353,15 +331,15 @@ static int FlashEmu_IoMkdir(SceIoIob *iob, const char *name, SceMode mode)
 {
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, iob->arg);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, iob->arg);
     
     char ms_path[260];
     BuildPath(ms_path, name);
     
     int ret = ms0->drv->funcs->IoMkdir((void *)&fake_iob, ms_path, mode);
     
-    iob->arg = fake_iob.i_private;
+    iob->arg = fake_iob.arg;
 
     return ret;
 }
@@ -370,15 +348,15 @@ static int FlashEmu_IoRemove(SceIoIob *iob, const char *name)
 {
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, iob->arg);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, iob->arg);
     
     char ms_path[260];
     BuildPath(ms_path, name);
     
     int ret = ms0->drv->funcs->IoRemove((void *)&fake_iob, ms_path);
     
-    iob->arg = fake_iob.i_private;
+    iob->arg = fake_iob.arg;
 
     return ret;
 }
@@ -399,12 +377,12 @@ SceOff FlashEmu_IoLseek(SceIoIob *iob, SceOff ofs, int whence)
 
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, fep->uni.ms_private);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, fep->uni.ms_private);
     
     int ret = ms0->drv->funcs->IoLseek((void *)&fake_iob, ofs, whence);
     
-    fep->uni.ms_private = fake_iob.i_private;
+    fep->uni.ms_private = fake_iob.arg;
 
     return ret;
 }
@@ -419,15 +397,15 @@ static SceSSize FlashEmu_IoWrite(SceIoIob *iob, void *data, SceSize len)
 
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, fep->uni.ms_private);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, fep->uni.ms_private);
     
     int ret = 0;
     
     if (data && len)
         ret = ms0->drv->funcs->IoWrite((void *)&fake_iob, data, len);
     
-    fep->uni.ms_private = fake_iob.i_private;
+    fep->uni.ms_private = fake_iob.arg;
 
     return ret;
 }
@@ -443,12 +421,12 @@ static SceSSize FlashEmu_IoRead(SceIoIob *iob, void *data, SceSize len)
 
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, fep->uni.ms_private);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, fep->uni.ms_private);
     
     int ret = ms0->drv->funcs->IoRead((void *)&fake_iob, data, len);
     
-    fep->uni.ms_private = fake_iob.i_private;
+    fep->uni.ms_private = fake_iob.arg;
 
     return ret;
 }
@@ -474,8 +452,8 @@ static int FlashEmu_IoOpen(SceIoIob *iob, char *file, int flags, SceMode mode)
         return -1;
     }
 
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, 0);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, 0);
 
     char ms_path[260];
     BuildPath(ms_path, file);
@@ -488,7 +466,7 @@ static int FlashEmu_IoOpen(SceIoIob *iob, char *file, int flags, SceMode mode)
     
     FlashEmuPrivate *fep = sceKernelAllocHeapMemory((SceUID)iob->drv->arg, sizeof(FlashEmuPrivate));	
     fep->virtual = 0;
-    fep->uni.ms_private = fake_iob.i_private;
+    fep->uni.ms_private = fake_iob.arg;
         
     iob->arg = fep;
 
@@ -506,8 +484,8 @@ static int FlashEmu_IoClose(SceIoIob *iob)
 
     SceIoDeviceEntry *ms0 = getMSEntry();
     
-    FakeIob fake_iob;
-    SetupFakeIob(&fake_iob, iob, ms0, fep->uni.ms_private);
+    SceIoIob fake_iob;
+    SetupSceIoIob(&fake_iob, iob, ms0, fep->uni.ms_private);
     
     int ret = ms0->drv->funcs->IoClose((void *)&fake_iob);
     
@@ -683,11 +661,10 @@ int InstallFlashEmu()
 {
     if (!installed)
     {
-        if (tmUsesSignatureScan()) {
-            getDeviceEntry("ms0:");
-            if (!parsealias)
-                return -1;
-        }
+        getDeviceEntry("ms0:");
+        if (!parsealias)
+            return -1;
+        
         int res = ciso_open(&g_ciso_file);
         sceIoAddDrv(&lflashDrv);
         sceIoAddDrv(&flashFatDrv);
