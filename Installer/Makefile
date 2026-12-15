@@ -36,8 +36,5 @@ extractFw.o: menu_items.h psar_table.h cipl_package.h extract_archive.h updater.
 .PHONY: force-menu-build
 force-menu-build:
 main.o: menu_items.h force-menu-build
-ifeq ($(ENABLE_M33_401),1)
-main.o: CFLAGS += -DENABLE_M33_401=1
-endif
 
 include $(PSPSDK)/lib/build.mak
