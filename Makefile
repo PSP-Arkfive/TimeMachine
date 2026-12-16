@@ -80,10 +80,10 @@ cfw-psp:
 	done
 
 cfw-vpsp:
-	$(MAKE) -C CFW/vPSP/ARK/rebootex
-	$(MAKE) -C CFW/vPSP/ARK
-	$(MAKE) -C CFW/vPSP/EPI/rebootex
-	$(MAKE) -C CFW/vPSP/EPI
+	$(MAKE) -C CFW/vPSP/ARK/Rebootex
+	$(MAKE) -C CFW/vPSP/ARK/Reboot
+	$(MAKE) -C CFW/vPSP/EPI/Rebootex
+	$(MAKE) -C CFW/vPSP/EPI/Reboot
 	$(MAKE) -C CFW/vPSP/TNV/Rebootex
 	$(MAKE) -C CFW/vPSP/TNV/Reboot
 	$(MAKE) -C CFW/vPSP/TNV/TimeMachineHelper
@@ -113,8 +113,8 @@ copy-dist:
 		cp "CFW/PSP/M33/$$fw/Reboot/reboot.prx" \
 		   "CFW/PSP/M33/$$fw/TimeMachineHelper/tmhlpr.prx" "dist/TM/$${fw}M33/"; \
 	done
-	cp CFW/vPSP/ARK/reboot.prx dist/TM/V661ARK/
-	cp CFW/vPSP/EPI/reboot.prx dist/TM/V661EPI/
+	cp CFW/vPSP/ARK/Reboot/reboot.prx dist/TM/V661ARK/
+	cp CFW/vPSP/EPI/Reboot/reboot.prx dist/TM/V661EPI/
 	cp CFW/vPSP/TNV/Reboot/reboot.prx dist/TM/V661TN/
 	cp CFW/vPSP/TNV/TimeMachineHelper/tmhlpr.prx dist/TM/V661TN/
 	$(MAKE) package-tm
@@ -167,10 +167,10 @@ clean:
 		$(MAKE) -C "CFW/PSP/M33/$$fw/Reboot" clean; \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/TimeMachineHelper" clean; \
 	done
-	$(MAKE) -C CFW/vPSP/ARK clean
-	$(MAKE) -C CFW/vPSP/ARK/rebootex clean
-	$(MAKE) -C CFW/vPSP/EPI clean
-	$(MAKE) -C CFW/vPSP/EPI/rebootex clean
+	$(MAKE) -C CFW/vPSP/ARK/Reboot clean
+	$(MAKE) -C CFW/vPSP/ARK/Rebootex clean
+	$(MAKE) -C CFW/vPSP/EPI/Reboot clean
+	$(MAKE) -C CFW/vPSP/EPI/Rebootex clean
 	$(MAKE) -C CFW/vPSP/TNV/Rebootex clean
 	$(MAKE) -C CFW/vPSP/TNV/Reboot clean
 	$(MAKE) -C CFW/vPSP/TNV/TimeMachineHelper clean

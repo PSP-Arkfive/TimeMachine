@@ -13,6 +13,7 @@
 #include <systemctrl.h>
 #include <cfwmacros.h>
 #include <psppayloadex.h>
+#include <psprebootex.h>
 
 #include "flashemu.h"
 
@@ -21,6 +22,9 @@ PSP_MODULE_INFO("TimeMachine_Control", PSP_MODULE_KERNEL | PSP_MODULE_SINGLE_STA
 
 int psp_model = 0;
 char *tm_path = NULL;
+u8* rebootex = NULL;
+unsigned int size_rebootex = 0;
+int (*sceReboot)(void*, unsigned int, void*, unsigned int) = NULL;
 
 int SysEventHandler(int eventId, char *eventName, void *param, int *result);
 
@@ -43,6 +47,15 @@ void ClearCaches()
     sceKernelIcacheInvalidateAll();
 }
 
+int LoadRebootPatched(void * arg1, unsigned int arg2, void * arg3, unsigned int arg4){
+    if (rebootex[0] == 0x1F && rebootex[1] == 0x8B) // gzip packed rebootex
+        sceKernelGzipDecompress((unsigned char *)REBOOTEX_TEXT, REBOOTEX_MAX_SIZE, rebootex, NULL);
+    else // plain payload
+        memcpy((void *)REBOOTEX_TEXT, rebootex, size_rebootex);
+
+    return sceReboot(arg1, arg2, arg3, arg4);
+}
+
 int OnModuleStart(SceModule *mod)
 {
     char *moduleName = mod->modname;
@@ -62,15 +75,15 @@ int OnModuleStart(SceModule *mod)
         // in FW bellow 5.50 mediasync doesn't scan flash0
         if (sceKernelDevkitVersion() < FW_550)
             return previous ? previous(mod) : 0;
-        if (tmUsesSignatureScan()) {
-            static const u32 signature[] = {
-                0x27bdfe60, 0x3c037361, 0x3c052f3a, 0x3c09002f,
-                0x34686c66, 0x34a73068, 0x3526646b, 0x27a40170
-            };
-            address = findTargetFunction(mod, signature, sizeof(signature) / sizeof(signature[0]));
-            if (!address)
-                return -1;
-        }
+
+        static const u32 signature[] = {
+            0x27bdfe60, 0x3c037361, 0x3c052f3a, 0x3c09002f,
+            0x34686c66, 0x34a73068, 0x3526646b, 0x27a40170
+        };
+        address = findTargetFunction(mod, signature, sizeof(signature) / sizeof(signature[0]));
+        if (!address)
+            return -1;
+        
         MAKE_DUMMY_FUNCTION_RETURN_0(address);
         ClearCaches();
     }
@@ -81,11 +94,19 @@ int OnModuleStart(SceModule *mod)
 
 int module_start(SceSize args, void *argp)
 {
-    char* (*getTmPath)() = (char* (*)())sctrlHENFindFunction("TimeMachine_Helper", "TimeMachineHelper", 0x7B4B5603);
+    char* (*getTmPath)() = (void*)sctrlHENFindFunction("TimeMachine_Helper", "TimeMachineHelper", 0x7B4B5603);
     if (getTmPath == NULL) return -1;
+
+    void (*getRebootex)(u8**, unsigned int*) = (void*)sctrlHENFindFunction("TimeMachine_Helper", "TimeMachineHelper", 0xEFE06003);
+    if (getRebootex == NULL) return -1;
 
     tm_path = getTmPath();
     psp_model = sceKernelGetModel();
+    getRebootex(&rebootex, &size_rebootex); 
+
+    SceModule* loadexec = sceKernelFindModuleByName("sceLoadExec");
+    HIJACK_FUNCTION(loadexec->text_addr, LoadRebootPatched, sceReboot);
+
     if (InstallFlashEmu() < 0)
         return -1;
     previous = sctrlHENSetStartModuleHandler(OnModuleStart);
