@@ -8,8 +8,9 @@
 #include <pspinit.h>
 #include <psputilsforkernel.h>
 
-#include <systemctrl_se.h>
 #include <ciso.h>
+#include <pspmacros.h>
+#include <systemctrl_se.h>
 
 #include "flashemu.h"
 #include "cptbl.h"
@@ -550,7 +551,7 @@ static int FlashEmu_IoInit(SceIoDeviceEntry* de)
 
 int sceLFatFsDevkitVersion()
 {
-    return 0x6060110;
+    return FW_661;
 }
 
 int sceLFatFs_driver_F1FBA85F()
@@ -563,7 +564,7 @@ int sceLFatFs_driver_BED8D616()
     return 0;
 }
 
-int sceLFatFs_driver_E63DDEB5;
+int sceLFatFs_driver_E63DDEB5 = 0;
 
 void sceLfatfsWaitReady()
 {
