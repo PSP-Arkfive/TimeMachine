@@ -105,6 +105,44 @@ int Check150Files(u8 *scratch, int scratch_size);
 int getReboot(u8 *input, u8 *output, int size, int capacity, int decompress);
 const char *GetRebootError(void);
 
+static const char *loadexecRebootSuffix(const char *filename, const char *version)
+{
+    if (version && strcmp(version, "4.01") == 0 &&
+        strcmp(filename, "loadexec.prx") == 0)
+        return "01g.prx";
+    if (strncmp(filename, "loadexec_", 9) == 0 && strstr(filename, ".prx"))
+        return filename + 9;
+    return NULL;
+}
+
+static int psarTableMode(const char *version)
+{
+    if (strcmp(version, "4.01") == 0)
+        return 2;
+    return version[0] == '5' ? 3 : 4;
+}
+
+static int iplModelMatches(const char *name, const char *version, int model)
+{
+    if ((model == 1 && strstr(name, "01g")) ||
+        (model == 2 && strstr(name, "02g")))
+        return 1;
+    if (version && strcmp(version, "4.01") == 0)
+        return (model == 1 && strcmp(name, "ipl:/nandipl_psp1000.bin") == 0) ||
+               (model == 2 && strcmp(name, "ipl:/nandipl_psp02h.ipl") == 0);
+    return 0;
+}
+
+static int select401IndexEntry(const char *name, int table, int model)
+{
+    if ((table != 1 && table != 2) ||
+        strcmp(name, "flash0:/vsh/etc/index.dat") != 0)
+        return 1;
+    if (model != 0 && model != 1)
+        return -1;
+    return table == model + 1;
+}
+
 int WriteFile(char *file, void *buf, int size);
 extern int ExtractTM150Package(void);
 extern int ExtractFlash150Package(void);
@@ -114,7 +152,7 @@ extern const char *selected_usbdevice_path;
 extern char boot_path[];
 void createFolders(char *firmware);
 
-char *TM_PATH[] = {
+char *TM_PATH[TARGET_COUNT] = {
 	[TARGET_661_PRO] = "ms0:/TM/661PRO",
 	[TARGET_661_LME] = "ms0:/TM/661LME",
 	[TARGET_DCARK] = "ms0:/TM/DCARK",
@@ -132,6 +170,7 @@ char *TM_PATH[] = {
 	[TARGET_660TT_ARK] = "ms0:/TM/660TTARK",
 	[TARGET_502TT_M33] = "ms0:/TM/502TTM33",
 	[TARGET_555TT_M33] = "ms0:/TM/555TTM33",
+	[TARGET_401_M33] = "ms0:/TM/401M33",
 };
 
 static int writeExtractLog(const char *message)
@@ -189,7 +228,7 @@ static const struct {
 	int needs_reboot;
 	// Older PSARs use IDs 00010 and up for files, not model tables.
 	int max_table_id;
-} firmware_files[] = {
+} firmware_files[TARGET_COUNT] = {
 	[TARGET_661_PRO] = { "6.61", "661.PBP", "661GO.PBP", "FLASH661.PRO", NULL, 0, 11 },
 	[TARGET_661_LME] = { "6.61", "661.PBP", "661GO.PBP", "FLASH661.LME", NULL, 0, 11 },
 	[TARGET_620_PRO] = { "6.20", "620.PBP", "620GO.PBP", "FLASH620.PRO", "CIPL620.PRO", 1, 9 },
@@ -203,6 +242,7 @@ static const struct {
 	[TARGET_660TT_ARK] = { "6.60", "660TT.PBP", "660TT.PBP", "FLASH0.ARK", NULL, 1, 11 },
 	[TARGET_502TT_M33] = { "5.02", "502TT.PBP", "502TT.PBP", "FLASH502TT.M33", "CIPL502TT.M33", 1, 9 },
 	[TARGET_555TT_M33] = { "5.55", "555TT.PBP", "555TT.PBP", "FLASH555TT.M33", "CIPL555TT.M33", 1, 9 },
+	[TARGET_401_M33] = { "4.01", "401.PBP", "401.PBP", "FLASH401.M33", "CIPL401.M33", 1, 9 },
 };
 
 static int isTestingToolTarget(int target)
@@ -215,8 +255,13 @@ int HasFlashPackage(int target)
 {
 	if (target == TARGET_150)
 		return 1;
-	return target >= TARGET_661_PRO && target <= TARGET_555TT_M33 &&
+	return target >= TARGET_661_PRO && target < TARGET_COUNT &&
 	       firmware_files[target].archive != NULL;
+}
+
+static int targetSupportsModel(int target, int model)
+{
+    return target != TARGET_401_M33 || model == PSP_1000 || model == PSP_2000;
 }
 
 
@@ -337,13 +382,15 @@ int ExtractTMPackage(void)
     firmware_extract_error[0] = '\0';
     StartInstallProgress("Extracting TM.PKG only...");
 
-    if (selected_firmware < 0 || selected_firmware > TARGET_555TT_M33 ||
+    if (selected_firmware < 0 || selected_firmware >= TARGET_COUNT ||
         !TM_PATH[selected_firmware])
         return failExtractPrxs("Invalid firmware target for TM.PKG extraction", -1);
 
     int model = kuKernelGetModel();
     if (model < 0)
         return failExtractPrxs("Could not determine PSP model", model);
+    if (!targetSupportsModel(selected_firmware, model))
+        return failExtractPrxs("Unsupported 4.01 PSP model", model);
 
     int result = sceIoChdir(boot_path);
     if (result < 0)
@@ -376,6 +423,8 @@ int ExtractFlashPackage(void)
     int model = kuKernelGetModel();
     if (model < 0)
         return failExtractPrxs("Could not determine PSP model", model);
+    if (!targetSupportsModel(selected_firmware, model))
+        return failExtractPrxs("Unsupported 4.01 PSP model", model);
 
     int result = sceIoChdir(boot_path);
     if (result < 0)
@@ -387,7 +436,8 @@ int ExtractFlashPackage(void)
         result = ExtractFlash150Package();
     else
         result = extractArchive(firmware_files[selected_firmware].archive,
-                                TM_PATH[selected_firmware], ARCHIVE_CFW,
+                                TM_PATH[selected_firmware],
+                                selected_firmware == TARGET_401_M33 ? ARCHIVE_CFW_401 : ARCHIVE_CFW,
                                 model, 5, 99);
     if (result < 0)
         return failExtractPrxs("FLASH package is missing or could not be extracted", result);
@@ -492,12 +542,22 @@ static int ExtractPrxs(int cbFile, SceUID fd)
             }
             char szDataPath[256];
 
-            if (is5Dnum(name) || isDirectPsarName(name)) {
-                int direct = !is5Dnum(name);
-                int num = direct ? 0 : atoi(name);
-                enum PsarEntryType entry = direct ? PSAR_ENTRY_FILE : ResolvePsarEntry(
-                    num, firmware_files[selected_firmware].max_table_id,
-                    flash_table, flash_table_size, name);
+            int is_401 = strcmp(firmware_files[selected_firmware].version, "4.01") == 0;
+            int prefixed_table = is_401 ? PrefixedPsarTableIndex(name) : -1;
+            int numeric = is5Dnum(name);
+            int direct = isDirectPsarName(name);
+            if (is_401 && prefixed_table < 0 && !numeric && !direct)
+                return failExtractPrxs("Invalid 4.01 PSAR entry", -1);
+            if (numeric || direct || prefixed_table >= 0) {
+                int num = prefixed_table >= 0 ? prefixed_table : numeric ? atoi(name) : 0;
+                enum PsarEntryType entry;
+                if (prefixed_table >= 0)
+                    entry = ResolvePrefixedPsarEntry(num, flash_table, flash_table_size, name);
+                else if (numeric)
+                    entry = ResolvePsarEntry(num, firmware_files[selected_firmware].max_table_id,
+                                             flash_table, flash_table_size, name);
+                else
+                    entry = PSAR_ENTRY_FILE;
 
                 if (entry == PSAR_ENTRY_TABLE) {
                     u32 table_input_header = 0;
@@ -508,9 +568,9 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                     if (cbExpanded >= 0xD4)
                         memcpy(&table_input_tag, g_dataOut2 + 0xD0,
                                sizeof(table_input_tag));
-                    flash_table_size[num] = pspDecryptTable(g_dataOut2, g_dataOut, cbExpanded,
-                                                                   // 5.xx PSAR tables use a different scheme than 6.xx
-                                                                   firmware_files[selected_firmware].version[0] == '5' ? 3 : 4);
+                    flash_table_size[num] = pspDecryptTable(
+                        g_dataOut2, g_dataOut, cbExpanded,
+                        psarTableMode(firmware_files[selected_firmware].version));
                     if (flash_table_size[num] <= 0 ||
                         flash_table_size[num] > sizeof(flash_table[num])) {
                         u32 table_header = 0;
@@ -553,6 +613,15 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                     continue;
                 } else {
                     if (entry == PSAR_ENTRY_FILE) {
+                            if (is_401 && (prefixed_table == 1 || prefixed_table == 2) &&
+                                strcmp(name, "flash0:/vsh/etc/index.dat") == 0) {
+                                int selection = select401IndexEntry(name, prefixed_table,
+                                                                    kuKernelGetModel());
+                                if (selection < 0)
+                                    return failExtractPrxs("Unsupported 4.01 PSP model", selection);
+                                if (!selection)
+                                    continue;
+                            }
                             if (strncmp(name, "flash0", 6) == 0) {
 								snprintf(szDataPath, sizeof(szDataPath), "%s/%s", TM_PATH[selected_firmware], name + 8);
 
@@ -567,14 +636,16 @@ static int ExtractPrxs(int cbFile, SceUID fd)
 								char *filename = strrchr(name, '/');
 								if(filename) {
 									filename++;
-								    if(strncmp(filename, "loadexec_", 9) == 0 && strstr(filename, ".prx") != NULL ) {
+                                    const char *reboot_suffix = loadexecRebootSuffix(
+                                        filename, firmware_files[selected_firmware].version);
+								    if(reboot_suffix) {
                                         int old_firmware = firmware_files[selected_firmware].needs_reboot;
                                         int decrypted_size = old_firmware ?
                                             getReboot(g_dataOut2, g_dataOut, cbExpanded, SMALL_BUFFER_SIZE, 1) :
                                             pspDecryptPRX(g_dataOut2, g_dataOut, cbExpanded);
 										if (decrypted_size > 0) {
                                            char rebootpath[256];
-                                           snprintf(rebootpath,sizeof(rebootpath),"%s/reboot_%s.bin",TM_PATH[selected_firmware],filename + 9);
+                                           snprintf(rebootpath,sizeof(rebootpath),"%s/reboot_%s.bin",TM_PATH[selected_firmware],reboot_suffix);
                                            char *ext = strstr(rebootpath, ".prx");
                                            if (ext)
                                                strcpy(ext, ".bin");
@@ -612,8 +683,10 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                                     model_tag && kuKernelGetModel() == PSP_4000)
                                     memcpy(model_tag, "04g", 3);
 
-                                int is1g = (strstr(name, "01g") != NULL);
-                                int is2g = (strstr(name, "02g") != NULL);
+                                int is1g = iplModelMatches(
+                                    name, firmware_files[selected_firmware].version, 1);
+                                int is2g = iplModelMatches(
+                                    name, firmware_files[selected_firmware].version, 2);
 
                                 if (is1g || is2g)
                                 {
@@ -691,6 +764,8 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                                 }
                             }
                     } else {
+                        if (prefixed_table >= 0)
+                            return failExtractPrxs("Could not resolve firmware entry", prefixed_table);
                         if (num >= 10 && num <= 12 &&
                             firmware_files[selected_firmware].max_table_id == 9)
                             return failExtractPrxs("Could not resolve firmware entry", num);
@@ -780,6 +855,8 @@ int ExtractFirmware(void)
 
     int is150 = selected_firmware == ARK150_TARGET;
     int model = kuKernelGetModel();
+    if (!targetSupportsModel(selected_firmware, model))
+        return failExtractPrxs("Unsupported 4.01 PSP model", model);
     int out_size = is150 ? 4 * 1024 * 1024 : SMALL_BUFFER_SIZE;
     if (is150 && model != PSP_1000) {
         vlfGuiMessageDialog("ARK-150 requires a PSP-1000.", 1);
@@ -922,7 +999,9 @@ int ExtractFirmware(void)
 		snprintf(extractText, sizeof(extractText), "Extracting %s", cfw_archive);
 		vlfGuiSetText(et, extractText);
 		enum ArchiveType archive_type = selected_firmware == TARGET_660TT_ARK ?
-		                                ARCHIVE_ARK : ARCHIVE_CFW;
+		                                ARCHIVE_ARK :
+		                                selected_firmware == TARGET_401_M33 ?
+		                                ARCHIVE_CFW_401 : ARCHIVE_CFW;
 		if (extractArchive(cfw_archive, TM_PATH[selected_firmware], archive_type, model, 85, 91) < 0) {
 			vlfGuiMessageDialog("Failed to extract the CFW package.", 1);
 			return -1;

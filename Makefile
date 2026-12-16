@@ -1,4 +1,4 @@
-.PHONY: all clean
+.PHONY: all clean package-tm
 
 PY = $(shell which python3)
 PSPDEV = $(shell psp-config --pspdev-path)
@@ -19,6 +19,7 @@ ARK5_URL = https://github.com/PSP-Arkfive/ARK-5/releases/download/latest/ARK-5.z
 M33_DIR = $(RESOURCE_DIR)/M33
 M33_ARCHIVE = $(RESOURCE_DIR)/M33-7.zip
 M33_URL = https://github.com/PSP-Arkfive/M33-7/releases/download/latest/M33-7.zip
+M33_FIRMWARES = 401 500 550 570 502TT 555TT
 CUSTOMIPL_DIR = $(RESOURCE_DIR)/CustomIPL
 CUSTOMIPL_ARCHIVE = $(RESOURCE_DIR)/CustomIPL.zip
 CUSTOMIPL_URL = https://github.com/PSP-Arkfive/CustomIPL/releases/download/latest/CustomIPL.zip
@@ -43,9 +44,9 @@ installer:
 	unzip -o "$(TM_FLASH_DIR)/LME-3.zip" -d "$(TM_FLASH_DIR)"
 	unzip -o "$(TM_FLASH_DIR)/TN-V2.zip" -d "$(TM_FLASH_DIR)"
 	unzip -o "$(ARK150_ARCHIVE)" FLASH150.ARK LANG150.ARK -d "$(ARK150_DIR)"
-	unzip -o "$(M33_ARCHIVE)" FLASH500.M33 FLASH550.M33 FLASH570.M33 FLASH502TT.M33 FLASH555TT.M33 -d "$(M33_DIR)"
+	unzip -o "$(M33_ARCHIVE)" FLASH500.M33 FLASH550.M33 FLASH570.M33 FLASH502TT.M33 FLASH555TT.M33 FLASH401.M33 -d "$(M33_DIR)"
 	unzip -o "$(ARK5_ARCHIVE)" FLASH0.ARK -d "$(RESOURCE_DIR)"
-	unzip -o "$(CUSTOMIPL_ARCHIVE)" "CustomIPL/CIPL620.PRO" "CustomIPL/CIPL620.LME" "CustomIPL/CIPL639.PRO" "CustomIPL/CIPL639.LME" "CustomIPL/CIPL500.M33" "CustomIPL/CIPL550.M33" "CustomIPL/CIPL570.M33" "CustomIPL/CIPL502TT.M33" "CustomIPL/CIPL555TT.M33" -d "$(RESOURCE_DIR)"
+	unzip -o "$(CUSTOMIPL_ARCHIVE)" "CustomIPL/CIPL401.M33" "CustomIPL/CIPL620.PRO" "CustomIPL/CIPL620.LME" "CustomIPL/CIPL639.PRO" "CustomIPL/CIPL639.LME" "CustomIPL/CIPL500.M33" "CustomIPL/CIPL550.M33" "CustomIPL/CIPL570.M33" "CustomIPL/CIPL502TT.M33" "CustomIPL/CIPL555TT.M33" -d "$(RESOURCE_DIR)"
 	$(MAKE) -C Type6Decrypt
 	$(MAKE) -C Installer
 
@@ -72,7 +73,7 @@ cfw-psp:
 			$(MAKE) -C "$$dir/TimeMachineHelper"; \
 		done; \
 	done
-	@set -e; for fw in 500 550 570 502TT 555TT; do \
+	@set -e; for fw in $(M33_FIRMWARES); do \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/Rebootex"; \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/Reboot"; \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/TimeMachineHelper"; \
@@ -107,7 +108,7 @@ copy-dist:
 		cp "CFW/PSP/$$cfw/$$fw/Reboot/reboot.prx" \
 		   "CFW/PSP/$$cfw/$$fw/TimeMachineHelper/tmhlpr.prx" "dist/TM/$$fw$$cfw/"; \
 	done; done
-	@set -e; for fw in 500 550 570 502TT 555TT; do \
+	@set -e; for fw in $(M33_FIRMWARES); do \
 		mkdir -p "dist/TM/$${fw}M33"; \
 		cp "CFW/PSP/M33/$$fw/Reboot/reboot.prx" \
 		   "CFW/PSP/M33/$$fw/TimeMachineHelper/tmhlpr.prx" "dist/TM/$${fw}M33/"; \
@@ -116,7 +117,7 @@ copy-dist:
 	cp CFW/vPSP/EPI/Reboot/reboot.prx dist/TM/V661EPI/
 	cp CFW/vPSP/TNV/Reboot/reboot.prx dist/TM/V661TN/
 	cp CFW/vPSP/TNV/TimeMachineHelper/tmhlpr.prx dist/TM/V661TN/
-	$(PY) $(BUILDTOOLS)/pack/pack.py -p dist/TM.PKG package.txt -s
+	$(MAKE) package-tm
 	cp Installer/EBOOT.PBP dist/TM.PKG dist/TimeMachine/
 	cp Type6Decrypt/tmtype6decrypt.prx dist/TimeMachine/
 	cp $(LIBS_DIR)/pspdecrypt.prx dist/TimeMachine/
@@ -129,9 +130,13 @@ copy-dist:
 	cp $(TM_FLASH_DIR)/FLASH0.TN dist/TimeMachine/
 	cp $(ARK150_DIR)/FLASH150.ARK $(ARK150_DIR)/LANG150.ARK dist/TimeMachine/
 	cp $(RESOURCE_DIR)/FLASH0.ARK dist/TimeMachine/
+	cp $(CUSTOMIPL_DIR)/CIPL401.M33 dist/TimeMachine/
 	cp $(CUSTOMIPL_DIR)/CIPL620.PRO $(CUSTOMIPL_DIR)/CIPL620.LME $(CUSTOMIPL_DIR)/CIPL639.PRO $(CUSTOMIPL_DIR)/CIPL639.LME dist/TimeMachine/
 	cp $(CUSTOMIPL_DIR)/CIPL500.M33 $(CUSTOMIPL_DIR)/CIPL550.M33 $(CUSTOMIPL_DIR)/CIPL570.M33 $(CUSTOMIPL_DIR)/CIPL502TT.M33 $(CUSTOMIPL_DIR)/CIPL555TT.M33 dist/TimeMachine/
-	cp $(M33_DIR)/FLASH500.M33 $(M33_DIR)/FLASH550.M33 $(M33_DIR)/FLASH570.M33 $(M33_DIR)/FLASH502TT.M33 $(M33_DIR)/FLASH555TT.M33 dist/TimeMachine/
+	cp $(M33_DIR)/FLASH401.M33 $(M33_DIR)/FLASH500.M33 $(M33_DIR)/FLASH550.M33 $(M33_DIR)/FLASH570.M33 $(M33_DIR)/FLASH502TT.M33 $(M33_DIR)/FLASH555TT.M33 dist/TimeMachine/
+
+package-tm:
+	$(PY) $(BUILDTOOLS)/pack/pack.py -p dist/TM.PKG package.txt -s
 
 clean:
 	$(MAKE) -C Type6Decrypt clean
@@ -157,7 +162,7 @@ clean:
 		$(MAKE) -C "CFW/PSP/$$cfw/$$fw/Reboot" clean; \
 		$(MAKE) -C "CFW/PSP/$$cfw/$$fw/TimeMachineHelper" clean; \
 	done; done
-	@set -e; for fw in 500 550 570 502TT 555TT; do \
+	@set -e; for fw in 401 500 550 570 502TT 555TT; do \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/Rebootex" clean; \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/Reboot" clean; \
 		$(MAKE) -C "CFW/PSP/M33/$$fw/TimeMachineHelper" clean; \
