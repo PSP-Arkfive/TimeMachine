@@ -263,7 +263,9 @@ static int writeChunk(SceUID output, unsigned char *memory, uint32_t offset,
 }
 
 static int extractEntry(SceUID input, const ZipEntry *entry,
-                        SceUID output, unsigned char *memory)
+                        SceUID output, unsigned char *memory,
+                        uint32_t completed, uint32_t total,
+                        Firmware420ZipProgressCallback progress_callback)
 {
     unsigned char in_buffer[16384], out_buffer[16384];
     uint32_t remaining = entry->compressed_size;
@@ -310,6 +312,13 @@ static int extractEntry(SceUID input, const ZipEntry *entry,
         crc = crc32(crc, out_buffer, amount);
         written += amount;
         scePowerTick(0);
+        if (progress_callback && total) {
+            unsigned int percentage =
+                (unsigned int)(((uint64_t)completed + written) * 100 / total);
+            if (percentage >= 100)
+                percentage = 99;
+            progress_callback(percentage);
+        }
         if (status == Z_STREAM_END) {
             if (!remaining && !stream.avail_in && written == entry->size &&
                 (uint32_t)crc == entry->crc)
@@ -323,7 +332,8 @@ static int extractEntry(SceUID input, const ZipEntry *entry,
 }
 
 int extractFirmware420Zip(const char *archive_path, const char *destination,
-                          char *error, size_t error_size)
+                          char *error, size_t error_size,
+                          Firmware420ZipProgressCallback progress_callback)
 {
     const char *message = "Could not open 4.20 ZIP";
     SceUID input = sceIoOpen(archive_path, PSP_O_RDONLY, 0);
@@ -348,18 +358,29 @@ int extractFirmware420Zip(const char *archive_path, const char *destination,
     }
     if (readDirectory(input, directory_offset, directory_size, entries, count) < 0)
         goto done;
+    uint32_t total_size = 0;
+    for (unsigned int i = 0; i < count; i++) {
+        if (!entries[i].flash_file)
+            continue;
+        if (entries[i].size > MAX_ZIP_TOTAL_SIZE - total_size)
+            goto done;
+        total_size += entries[i].size;
+    }
+    if (!total_size)
+        goto done;
     for (unsigned int i = 0; i < count; i++) {
         if (strcmp(entries[i].name, "flash0/vsh/etc/version.txt") != 0)
             continue;
         unsigned char version[512];
         if (entries[i].size >= sizeof(version) ||
-            extractEntry(input, &entries[i], -1, version) < 0)
+            extractEntry(input, &entries[i], -1, version, 0, 0, NULL) < 0)
             goto done;
         version[entries[i].size] = '\0';
         if (strncmp((const char *)version, "release:4.20:", 13) != 0)
             goto done;
     }
     message = "Failed extracting 4.20 ZIP";
+    uint32_t completed = 0;
     for (unsigned int i = 0; i < count; i++) {
         if (!entries[i].flash_file)
             continue;
@@ -371,12 +392,14 @@ int extractFirmware420Zip(const char *archive_path, const char *destination,
         SceUID output = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
         if (output < 0)
             goto done;
-        int extracted = extractEntry(input, &entries[i], output, NULL);
+        int extracted = extractEntry(input, &entries[i], output, NULL,
+                                     completed, total_size, progress_callback);
         int closed = sceIoClose(output);
         if (extracted < 0 || closed < 0) {
             sceIoRemove(path);
             goto done;
         }
+        completed += entries[i].size;
     }
     result = 0;
 done:
@@ -385,6 +408,8 @@ done:
         message = "Could not close 4.20 ZIP";
         result = -1;
     }
+    if (result == 0 && progress_callback)
+        progress_callback(100);
 report:
     if (result < 0 && error && error_size)
         snprintf(error, error_size, "%s", message);

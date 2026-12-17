@@ -3,7 +3,10 @@
 
 #include <stddef.h>
 
+typedef void (*Firmware420ZipProgressCallback)(unsigned int percentage);
+
 int extractFirmware420Zip(const char *archive, const char *destination,
-                          char *error, size_t error_size);
+                          char *error, size_t error_size,
+                          Firmware420ZipProgressCallback progress_callback);
 
 #endif

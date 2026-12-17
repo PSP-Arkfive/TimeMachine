@@ -1,6 +1,7 @@
 #include <pspsdk.h>
 #include <pspkernel.h>
 #include <psppower.h>
+#include <psperror.h>
 #include <cfwmacros.h>
 #include <string.h>
 #include <libpsardumper.h>
@@ -20,9 +21,7 @@
 #include "updater_path.h"
 #include "psar_stream.h"
 #include "ipl_input.h"
-#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
 #include "firmware420_zip.h"
-#endif
 
 static char flash_table[14][PSAR_MODEL_TABLE_SIZE];
 static int flash_table_size[14];
@@ -174,9 +173,7 @@ char *TM_PATH[TARGET_COUNT] = {
 	[TARGET_502TT_M33] = "ms0:/TM/502TTM33",
 	[TARGET_555TT_M33] = "ms0:/TM/555TTM33",
 	[TARGET_401_M33] = "ms0:/TM/401M33",
-#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
 	[TARGET_420_M33] = "ms0:/TM/420M33",
-#endif
 };
 
 static int writeExtractLog(const char *message)
@@ -249,9 +246,7 @@ static const struct {
 	[TARGET_502TT_M33] = { "5.02", "502TT.PBP", "502TT.PBP", "FLASH502TT.M33", "CIPL502TT.M33", 1, 9 },
 	[TARGET_555TT_M33] = { "5.55", "555TT.PBP", "555TT.PBP", "FLASH555TT.M33", "CIPL555TT.M33", 1, 9 },
 	[TARGET_401_M33] = { "4.01", "401.PBP", "401.PBP", "FLASH401.M33", "CIPL401.M33", 1, 9 },
-#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
 	[TARGET_420_M33] = { "4.20", "420.ZIP", "420.ZIP", "FLASH420.M33", "CIPL420.M33", 1, 0 },
-#endif
 };
 
 static int isTestingToolTarget(int target)
@@ -270,20 +265,15 @@ int HasFlashPackage(int target)
 
 static int targetSupportsModel(int target, int model)
 {
-#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
     if (target == TARGET_420_M33)
         return model == PSP_3000;
-#endif
     return target != TARGET_401_M33 || model == PSP_1000 || model == PSP_2000;
 }
 
 static const char *unsupportedModelMessage(int target)
 {
-#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
     if (target == TARGET_420_M33)
         return "Unsupported 4.20 PSP model";
-#endif
-    (void)target;
     return "Unsupported 4.01 PSP model";
 }
 
@@ -306,6 +296,59 @@ int is5Dnum(char *str) {
 static int isDirectPsarName(const char *name)
 {
     return strncmp(name, "flash0:/", 8) == 0 || strncmp(name, "ipl:/", 5) == 0;
+}
+
+static SceUID openFirmware420(int *is_psar)
+{
+    SceUID fd = sceIoOpen("ms0:/420.PSAR", PSP_O_RDONLY, 0);
+    if (fd >= 0) {
+        *is_psar = 1;
+        return fd;
+    }
+    if (fd != (int)SCE_ERROR_ERRNO_ENOENT)
+        return fd;
+    *is_psar = 0;
+    return sceIoOpen("ms0:/420.ZIP", PSP_O_RDONLY, 0);
+}
+
+static int validateFirmware420Psar(SceUID fd, SceOff file_size)
+{
+    unsigned char header[0x120];
+    static const char version[] = "333,3,3,3,3,4.20";
+    if (file_size < sizeof(header) ||
+        sceIoLseek(fd, 0, PSP_SEEK_SET) != 0 ||
+        sceIoRead(fd, header, sizeof(header)) != sizeof(header) ||
+        memcmp(header, "PSAR", 4) != 0 ||
+        memcmp(header + 0x20, version, sizeof(version)) != 0)
+        return -1;
+
+    u32 second_size = updaterWord(header + 0xA0);
+    if (!second_size || second_size > SMALL_BUFFER_SIZE ||
+        second_size > file_size - sizeof(header))
+        return -1;
+    SceOff position = sizeof(header) + second_size;
+    int files = 0;
+    while (position < file_size) {
+        unsigned char entry[0x110];
+        if (file_size - position < sizeof(entry) ||
+            sceIoLseek(fd, position, PSP_SEEK_SET) != position ||
+            sceIoRead(fd, entry, sizeof(entry)) != sizeof(entry))
+            return -1;
+        const char *name = (const char *)entry + 4;
+        const char *end = memchr(name, '\0', 124);
+        u32 packed = updaterWord(entry + 0x104);
+        u32 expanded = updaterWord(entry + 0x108);
+        if (!end || end == name || !isDirectPsarName(name) ||
+            strstr(name, "..") || strchr(name, '\\') ||
+            updaterWord(entry + 0x100) != 0 ||
+            packed > SMALL_BUFFER_SIZE || expanded > SMALL_BUFFER_SIZE ||
+            (expanded == 0 && packed != 0) ||
+            packed > file_size - position - sizeof(entry))
+            return -1;
+        position += sizeof(entry) + packed;
+        files++;
+    }
+    return files > 0 ? 0 : -1;
 }
 
 static int FindTablePath150(const char *table, int size, const char *number, char *out)
@@ -460,10 +503,8 @@ int ExtractFlashPackage(void)
     else {
         enum ArchiveType archive_type = selected_firmware == TARGET_401_M33 ?
                                         ARCHIVE_CFW_401 : ARCHIVE_CFW;
-#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
         if (selected_firmware == TARGET_420_M33)
             archive_type = ARCHIVE_CFW_420;
-#endif
         result = extractArchive(firmware_files[selected_firmware].archive,
                                 TM_PATH[selected_firmware], archive_type, model, 5, 99);
     }
@@ -512,7 +553,11 @@ done:
     return result;
 }
 
-#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+static void UpdateFirmware420ZipProgress(unsigned int percentage)
+{
+    SetInstallProgress(5 + (int)(80U * percentage / 100));
+}
+
 static int ExtractFirmware420(void)
 {
     const char *destination = TM_PATH[TARGET_420_M33];
@@ -522,7 +567,8 @@ static int ExtractFirmware420(void)
     createFolders(NULL);
     SetInstallProgress(5);
     if (extractFirmware420Zip("ms0:/420.ZIP", destination, firmware_extract_error,
-                              sizeof(firmware_extract_error)) < 0)
+                              sizeof(firmware_extract_error),
+                              UpdateFirmware420ZipProgress) < 0)
         return -1;
 
     g_dataOut = malloc64(SMALL_BUFFER_SIZE);
@@ -579,12 +625,11 @@ static int ExtractFirmware420(void)
     SetInstallProgress(100);
     return 0;
 }
-#endif
-
 
 static int ExtractPrxs(int cbFile, SceUID fd)
 {
     int psar_pos = 0;
+    unsigned int found420 = 0;
 
     int init_result = pspPSARInit(g_dataPSAR, g_dataOut, g_dataOut2);
     if (init_result < 0)
@@ -720,7 +765,13 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                                     continue;
                             }
                             if (strncmp(name, "flash0", 6) == 0) {
-								snprintf(szDataPath, sizeof(szDataPath), "%s/%s", TM_PATH[selected_firmware], name + 8);
+                                if (selected_firmware == TARGET_420_M33 &&
+                                    strcmp(name, "flash0:/vsh/etc/version.txt") == 0 &&
+                                    (cbExpanded < 13 || memcmp(g_dataOut2, "release:4.20:", 13) != 0))
+                                    return failExtractPrxs("Incorrect 4.20 PSAR version", -1);
+								int path_length = snprintf(szDataPath, sizeof(szDataPath), "%s/%s", TM_PATH[selected_firmware], name + 8);
+                                if (path_length < 0 || path_length >= sizeof(szDataPath))
+                                    return failExtractPrxs("Firmware path is too long", -1);
 
                                 res = WriteFile(szDataPath, g_dataOut2, cbExpanded);
                                 if (res != cbExpanded) {
@@ -729,6 +780,14 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                                              "Firmware file write failed (%.40s result=%d expected=%d)",
                                              szDataPath, res, cbExpanded);
                                     return -1;
+                                }
+                                if (selected_firmware == TARGET_420_M33) {
+                                    if (strcmp(name, "flash0:/vsh/etc/version.txt") == 0)
+                                        found420 |= 1;
+                                    else if (strcmp(name, "flash0:/vsh/etc/index_03g.dat") == 0)
+                                        found420 |= 2;
+                                    else if (strcmp(name, "flash0:/kd/loadexec_03g.prx") == 0)
+                                        found420 |= 4;
                                 }
 								char *filename = strrchr(name, '/');
 								if(filename) {
@@ -772,7 +831,8 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                             else if (strstr(name, "ipl") == name)
                             {
                                 // The Testing Tool IPL is not used by this reboot-based target.
-                                if (selected_firmware == TARGET_660TT_ARK)
+                                if (selected_firmware == TARGET_660TT_ARK ||
+                                    selected_firmware == TARGET_420_M33)
                                     continue;
                                 // The 5.70 PSP-4000 IPL is stored under the 05g name
                                 char *model_tag = strstr(name, "05g");
@@ -876,6 +936,8 @@ static int ExtractPrxs(int cbFile, SceUID fd)
 
     }
 
+    if (selected_firmware == TARGET_420_M33 && found420 != 7)
+        return failExtractPrxs("4.20 PSAR is missing required firmware files", -1);
     return 0;
 }
 
@@ -925,6 +987,21 @@ const char *CheckFirmwareInputs(void)
     static char message[96];
     char path[64];
     int is_go = kuKernelGetModel() == PSP_GO;
+    if (selected_firmware == TARGET_420_M33) {
+        int is_psar;
+        SceUID fd = openFirmware420(&is_psar);
+        if (fd >= 0) {
+            if (sceIoClose(fd) >= 0)
+                return NULL;
+            return "Could not close the 4.20 firmware file.";
+        }
+        if (fd != (int)SCE_ERROR_ERRNO_ENOENT) {
+            snprintf(message, sizeof(message), "Could not open 4.20 firmware (0x%08X).",
+                     (unsigned int)fd);
+            return message;
+        }
+        return "Place 420.PSAR or 420.ZIP at the root of ms0:.";
+    }
     const char *name = selected_firmware == ARK150_TARGET ?
                        "150.PBP" : firmware_files[selected_firmware].updater;
     const char *go_name = selected_firmware == ARK150_TARGET ?
@@ -954,10 +1031,17 @@ int ExtractFirmware(void)
     int model = kuKernelGetModel();
     if (!targetSupportsModel(selected_firmware, model))
         return failExtractPrxs(unsupportedModelMessage(selected_firmware), model);
-#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
-    if (selected_firmware == TARGET_420_M33)
-        return ExtractFirmware420();
-#endif
+    if (selected_firmware == TARGET_420_M33) {
+        int is_psar;
+        SceUID input = openFirmware420(&is_psar);
+        if (input < 0)
+            return failExtractPrxs("Could not open 420.PSAR or 420.ZIP", input);
+        int close_result = sceIoClose(input);
+        if (close_result < 0)
+            return failExtractPrxs("Could not close 4.20 firmware", close_result);
+        if (!is_psar)
+            return ExtractFirmware420();
+    }
     int out_size = is150 ? 4 * 1024 * 1024 : SMALL_BUFFER_SIZE;
     if (is150 && model != PSP_1000) {
         vlfGuiMessageDialog("ARK-150 requires a PSP-1000.", 1);
@@ -1009,10 +1093,13 @@ int ExtractFirmware(void)
     }
 
 	
-    const char *updater = model == PSP_GO ? firmware_files[selected_firmware].go_updater :
-                                           firmware_files[selected_firmware].updater;
+    const char *updater = selected_firmware == TARGET_420_M33 ? "420.PSAR" :
+                          model == PSP_GO ? firmware_files[selected_firmware].go_updater :
+                                            firmware_files[selected_firmware].updater;
     char pbp_path[64], message[128];
-    SceUID fd = openFirmwareUpdater(firmware_files[selected_firmware].updater,
+    SceUID fd = openFirmwareUpdater(selected_firmware == TARGET_420_M33 ? updater :
+                                    firmware_files[selected_firmware].updater,
+                                    selected_firmware == TARGET_420_M33 ? updater :
                                     firmware_files[selected_firmware].go_updater,
                                     model == PSP_GO, selected_firmware != TARGET_570_M33,
                                     pbp_path, sizeof(pbp_path));
@@ -1029,6 +1116,8 @@ int ExtractFirmware(void)
     int valid = file_size > 0 && file_size <= 0x7fffffff &&
         sceIoLseek(fd, 0, PSP_SEEK_SET) == 0 &&
         sceIoRead(fd, header, sizeof(header)) == sizeof(header);
+    if (valid && selected_firmware == TARGET_420_M33)
+        valid = validateFirmware420Psar(fd, file_size) == 0;
     int raw_psar = valid && memcmp(header, "PSAR", 4) == 0;
     valid = valid && (raw_psar || memcmp(header, "\0PBP", 4) == 0);
     u32 sfo_start = valid && !raw_psar ? updaterWord(header + 8) : 0;
@@ -1079,8 +1168,12 @@ int ExtractFirmware(void)
         writeExtractLog(log_error);
         return -1;
     }
-    sceIoClose(fd);
-    writeExtractLog("Firmware files extracted successfully.\n");
+    int close_result = sceIoClose(fd);
+    if (selected_firmware == TARGET_420_M33 && close_result < 0)
+        return failExtractPrxs("Could not close 4.20 PSAR", close_result);
+    log_result = writeExtractLog("Firmware files extracted successfully.\n");
+    if (selected_firmware == TARGET_420_M33 && log_result < 0)
+        return failExtractPrxs("Could not write 4.20 extract.log", log_result);
     if (firmware_files[selected_firmware].needs_reboot) {
         char reboot[128];
         SceIoStat stat;
@@ -1094,12 +1187,16 @@ int ExtractFirmware(void)
     }
     SetInstallProgress(85);
 	const char *cfw_archive = firmware_files[selected_firmware].archive;
-	sceIoChdir(boot_path);
+	int chdir_result = sceIoChdir(boot_path);
+    if (selected_firmware == TARGET_420_M33 && chdir_result < 0)
+        return failExtractPrxs("Could not enter installer directory", chdir_result);
 	if (cfw_archive) {
 		static char extractText[32];
 		snprintf(extractText, sizeof(extractText), "Extracting %s", cfw_archive);
 		vlfGuiSetText(et, extractText);
-		enum ArchiveType archive_type = selected_firmware == TARGET_660TT_ARK ?
+		enum ArchiveType archive_type = selected_firmware == TARGET_420_M33 ?
+		                                ARCHIVE_CFW_420 :
+		                                selected_firmware == TARGET_660TT_ARK ?
 		                                ARCHIVE_ARK :
 		                                selected_firmware == TARGET_401_M33 ?
 		                                ARCHIVE_CFW_401 : ARCHIVE_CFW;
