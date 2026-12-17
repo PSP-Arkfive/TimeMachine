@@ -69,12 +69,11 @@ int OnModuleStart(SceModule *mod)
         	ClearCaches();
         }
     }
-    else if (strcmp(moduleName, "sceMediaSync") == 0)
+    else if (strcmp(moduleName, "sceMediaSync") == 0
+        && sceKernelDevkitVersion() >= FW_550 )
     {
+        // patch flash0 check (only on FW 5.50 and above)
         u32 address = mod->text_addr + 0x135c;
-        // in FW bellow 5.50 mediasync doesn't scan flash0
-        if (sceKernelDevkitVersion() < FW_550)
-            return previous ? previous(mod) : 0;
 
         static const u32 signature[] = {
             0x27bdfe60, 0x3c037361, 0x3c052f3a, 0x3c09002f,
