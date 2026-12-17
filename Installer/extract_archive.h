@@ -1,7 +1,11 @@
 #ifndef TM_EXTRACT_ARCHIVE_H
 #define TM_EXTRACT_ARCHIVE_H
 
-enum ArchiveType { ARCHIVE_CFW, ARCHIVE_TM, ARCHIVE_CIPL, ARCHIVE_ARK, ARCHIVE_CFW_401 };
+enum ArchiveType { ARCHIVE_CFW, ARCHIVE_TM, ARCHIVE_CIPL, ARCHIVE_ARK, ARCHIVE_CFW_401
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+    , ARCHIVE_CFW_420
+#endif
+};
 
 #define CFW401_REQUIRED_FILE_COUNT 12
 
@@ -30,6 +34,35 @@ static int cfw401FileIndex(const char *name, int model)
     }
     return -1;
 }
+
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+#define CFW420_REQUIRED_FILE_COUNT 12
+
+static int cfw420FileIndex(const char *name, int model)
+{
+    static const char *const modes[] = { "umd", "m33", "np", "recovery" };
+    static const char *const modules[] = {
+        "kd/galaxy.prx", "kd/idcanager.prx", "kd/march33.prx", "kd/popcorn.prx",
+        "kd/systemctrl.prx", "kd/vshctrl.prx", "vsh/module/satelite.prx",
+        "vsh/module/recovery.prx"
+    };
+    if (model != PSP_3000)
+        return -1;
+    if (*name == '/')
+        name++;
+    char expected[40];
+    for (unsigned int i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
+        snprintf(expected, sizeof(expected), "kd/pspbtcnf_03g_%s.bin", modes[i]);
+        if (strcmp(name, expected) == 0)
+            return i;
+    }
+    for (unsigned int i = 0; i < sizeof(modules) / sizeof(modules[0]); i++) {
+        if (strcmp(name, modules[i]) == 0)
+            return i + 4;
+    }
+    return -1;
+}
+#endif
 
 static int arkFileIndex(const char *name)
 {
@@ -77,15 +110,28 @@ static int extractArchive(const char *archive, const char *dest_path,
         int index = type == ARCHIVE_TM ? tmFileIndex(filename) :
                     type == ARCHIVE_CIPL ? ciplFileIndex(filename, model) :
                     type == ARCHIVE_ARK ? arkFileIndex(filename) :
-                    type == ARCHIVE_CFW_401 ? cfw401FileIndex(filename, model) : -1;
-        if (type == ARCHIVE_CFW_401 && index >= 0 && index < 4) {
+                    type == ARCHIVE_CFW_401 ? cfw401FileIndex(filename, model) :
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+                    type == ARCHIVE_CFW_420 ? cfw420FileIndex(filename, model) :
+#endif
+                    -1;
+        if ((type == ARCHIVE_CFW_401
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+             || type == ARCHIVE_CFW_420
+#endif
+            ) && index >= 0 && index < 4) {
             unsigned int header[2];
             if (filesize < 64 || sceIoRead(fdr, header, sizeof(header)) != sizeof(header) ||
-                header[0] != 0x0F803001 || header[1] != 0x04000110 ||
+                header[0] != 0x0F803001 ||
+                header[1] != (type == ARCHIVE_CFW_401 ? 0x04000110 : 0x04020010) ||
                 sceIoLseek(fdr, position, PSP_SEEK_SET) != position)
                 goto done;
         }
-        if (type == ARCHIVE_TM && index < 0) {
+        if ((type == ARCHIVE_TM
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+             || type == ARCHIVE_CFW_420
+#endif
+            ) && index < 0) {
             if (sceIoLseek(fdr, filesize, PSP_SEEK_CUR) != position + filesize)
                 goto done;
         } else {
@@ -120,6 +166,9 @@ static int extractArchive(const char *archive, const char *dest_path,
     }
     if (type == ARCHIVE_CFW ||
         (type == ARCHIVE_CFW_401 && found == (1U << CFW401_REQUIRED_FILE_COUNT) - 1) ||
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+        (type == ARCHIVE_CFW_420 && found == (1U << CFW420_REQUIRED_FILE_COUNT) - 1) ||
+#endif
         (type == ARCHIVE_TM && found == (1U << TM_PSP_FILE_COUNT) - 1) ||
         (type == ARCHIVE_CIPL && found == (1U << CIPL_REQUIRED_FILE_COUNT) - 1) ||
         (type == ARCHIVE_ARK && found == (1U << ARK_REQUIRED_FILE_COUNT) - 1))

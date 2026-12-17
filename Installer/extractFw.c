@@ -20,6 +20,9 @@
 #include "updater_path.h"
 #include "psar_stream.h"
 #include "ipl_input.h"
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+#include "firmware420_zip.h"
+#endif
 
 static char flash_table[14][PSAR_MODEL_TABLE_SIZE];
 static int flash_table_size[14];
@@ -171,6 +174,9 @@ char *TM_PATH[TARGET_COUNT] = {
 	[TARGET_502TT_M33] = "ms0:/TM/502TTM33",
 	[TARGET_555TT_M33] = "ms0:/TM/555TTM33",
 	[TARGET_401_M33] = "ms0:/TM/401M33",
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+	[TARGET_420_M33] = "ms0:/TM/420M33",
+#endif
 };
 
 static int writeExtractLog(const char *message)
@@ -243,6 +249,9 @@ static const struct {
 	[TARGET_502TT_M33] = { "5.02", "502TT.PBP", "502TT.PBP", "FLASH502TT.M33", "CIPL502TT.M33", 1, 9 },
 	[TARGET_555TT_M33] = { "5.55", "555TT.PBP", "555TT.PBP", "FLASH555TT.M33", "CIPL555TT.M33", 1, 9 },
 	[TARGET_401_M33] = { "4.01", "401.PBP", "401.PBP", "FLASH401.M33", "CIPL401.M33", 1, 9 },
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+	[TARGET_420_M33] = { "4.20", "420.ZIP", "420.ZIP", "FLASH420.M33", "CIPL420.M33", 1, 0 },
+#endif
 };
 
 static int isTestingToolTarget(int target)
@@ -261,7 +270,21 @@ int HasFlashPackage(int target)
 
 static int targetSupportsModel(int target, int model)
 {
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+    if (target == TARGET_420_M33)
+        return model == PSP_3000;
+#endif
     return target != TARGET_401_M33 || model == PSP_1000 || model == PSP_2000;
+}
+
+static const char *unsupportedModelMessage(int target)
+{
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+    if (target == TARGET_420_M33)
+        return "Unsupported 4.20 PSP model";
+#endif
+    (void)target;
+    return "Unsupported 4.01 PSP model";
 }
 
 
@@ -390,7 +413,7 @@ int ExtractTMPackage(void)
     if (model < 0)
         return failExtractPrxs("Could not determine PSP model", model);
     if (!targetSupportsModel(selected_firmware, model))
-        return failExtractPrxs("Unsupported 4.01 PSP model", model);
+        return failExtractPrxs(unsupportedModelMessage(selected_firmware), model);
 
     int result = sceIoChdir(boot_path);
     if (result < 0)
@@ -424,7 +447,7 @@ int ExtractFlashPackage(void)
     if (model < 0)
         return failExtractPrxs("Could not determine PSP model", model);
     if (!targetSupportsModel(selected_firmware, model))
-        return failExtractPrxs("Unsupported 4.01 PSP model", model);
+        return failExtractPrxs(unsupportedModelMessage(selected_firmware), model);
 
     int result = sceIoChdir(boot_path);
     if (result < 0)
@@ -434,11 +457,16 @@ int ExtractFlashPackage(void)
     SetInstallProgress(5);
     if (selected_firmware == TARGET_150)
         result = ExtractFlash150Package();
-    else
+    else {
+        enum ArchiveType archive_type = selected_firmware == TARGET_401_M33 ?
+                                        ARCHIVE_CFW_401 : ARCHIVE_CFW;
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+        if (selected_firmware == TARGET_420_M33)
+            archive_type = ARCHIVE_CFW_420;
+#endif
         result = extractArchive(firmware_files[selected_firmware].archive,
-                                TM_PATH[selected_firmware],
-                                selected_firmware == TARGET_401_M33 ? ARCHIVE_CFW_401 : ARCHIVE_CFW,
-                                model, 5, 99);
+                                TM_PATH[selected_firmware], archive_type, model, 5, 99);
+    }
     if (result < 0)
         return failExtractPrxs("FLASH package is missing or could not be extracted", result);
 
@@ -483,6 +511,75 @@ done:
         sceIoRemove(destination);
     return result;
 }
+
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+static int ExtractFirmware420(void)
+{
+    const char *destination = TM_PATH[TARGET_420_M33];
+    int result = ensurePackageDirectory("ms0:/TM");
+    if (result < 0 || (result = ensurePackageDirectory(destination)) < 0)
+        return failExtractPrxs("Could not create 4.20 destination directory", result);
+    createFolders(NULL);
+    SetInstallProgress(5);
+    if (extractFirmware420Zip("ms0:/420.ZIP", destination, firmware_extract_error,
+                              sizeof(firmware_extract_error)) < 0)
+        return -1;
+
+    g_dataOut = malloc64(SMALL_BUFFER_SIZE);
+    g_dataOut2 = malloc64(SMALL_BUFFER_SIZE);
+    if (!g_dataOut || !g_dataOut2)
+        return failExtractPrxs("Not enough memory to extract 4.20 reboot", -1);
+    char path[128];
+    snprintf(path, sizeof(path), "%s/kd/loadexec_03g.prx", destination);
+    SceUID fd = sceIoOpen(path, PSP_O_RDONLY, 0);
+    if (fd < 0)
+        return failExtractPrxs("Could not open 4.20 LoadExec", fd);
+    SceOff length = sceIoLseek(fd, 0, PSP_SEEK_END);
+    int valid = length > 0 && length <= SMALL_BUFFER_SIZE &&
+                sceIoLseek(fd, 0, PSP_SEEK_SET) == 0 &&
+                sceIoRead(fd, g_dataOut2, (unsigned int)length) == length;
+    if (sceIoClose(fd) < 0)
+        valid = 0;
+    if (!valid)
+        return failExtractPrxs("Could not read 4.20 LoadExec", -1);
+    result = getReboot(g_dataOut2, g_dataOut, (int)length, SMALL_BUFFER_SIZE, 1);
+    if (result <= 0) {
+        snprintf(firmware_extract_error, sizeof(firmware_extract_error),
+                 "4.20 reboot extraction failed: %.130s", GetRebootError());
+        return -1;
+    }
+    if (result > 0x20000)
+        return failExtractPrxs("4.20 reboot exceeds maximum size", result);
+    snprintf(path, sizeof(path), "%s/reboot_03g.bin", destination);
+    fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    if (fd < 0)
+        return failExtractPrxs("Could not create 4.20 reboot", fd);
+    int written = sceIoWrite(fd, g_dataOut2, result);
+    int closed = sceIoClose(fd);
+    if (written != result || closed < 0) {
+        sceIoRemove(path);
+        return failExtractPrxs("Could not write 4.20 reboot", written);
+    }
+
+    SetInstallProgress(85);
+    result = sceIoChdir(boot_path);
+    if (result < 0)
+        return failExtractPrxs("Could not enter installer directory", result);
+    vlfGuiSetText(et, "Extracting FLASH420.M33");
+    if (extractArchive("FLASH420.M33", destination, ARCHIVE_CFW_420, PSP_3000, 85, 91) < 0)
+        return failExtractPrxs("FLASH420.M33 is missing required 4.20 files", -1);
+    vlfGuiSetText(et, "Installing Memory Stick IPL...");
+    if (extractArchive("CIPL420.M33", destination, ARCHIVE_CIPL, PSP_3000, 91, 96) < 0)
+        return failExtractPrxs("CIPL420.M33 is missing required 03g IPL files", -1);
+    vlfGuiSetText(et, "Installing Time Machine modules...");
+    if (extractArchive("TM.PKG", "ms0:", ARCHIVE_TM, PSP_3000, 96, 99) < 0)
+        return failExtractPrxs("TM.PKG is missing required 4.20 modules", -1);
+    if (selected_usbdevice_path && InstallUsbDevice() < 0)
+        return failExtractPrxs("Failed to install usbdevice.prx", -1);
+    SetInstallProgress(100);
+    return 0;
+}
+#endif
 
 
 static int ExtractPrxs(int cbFile, SceUID fd)
@@ -856,7 +953,11 @@ int ExtractFirmware(void)
     int is150 = selected_firmware == ARK150_TARGET;
     int model = kuKernelGetModel();
     if (!targetSupportsModel(selected_firmware, model))
-        return failExtractPrxs("Unsupported 4.01 PSP model", model);
+        return failExtractPrxs(unsupportedModelMessage(selected_firmware), model);
+#if defined(ENABLE_M33_420) && ENABLE_M33_420 == 1
+    if (selected_firmware == TARGET_420_M33)
+        return ExtractFirmware420();
+#endif
     int out_size = is150 ? 4 * 1024 * 1024 : SMALL_BUFFER_SIZE;
     if (is150 && model != PSP_1000) {
         vlfGuiMessageDialog("ARK-150 requires a PSP-1000.", 1);
