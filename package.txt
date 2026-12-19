@@ -36,3 +36,5 @@
 /TM/401M33/tmhlpr.prx,dist/TM/401M33/tmhlpr.prx
 /TM/420M33/reboot.prx,dist/TM/420M33/reboot.prx
 /TM/420M33/tmhlpr.prx,dist/TM/420M33/tmhlpr.prx
+/TM/421M33/reboot.prx,dist/TM/421M33/reboot.prx
+/TM/421M33/tmhlpr.prx,dist/TM/421M33/tmhlpr.prx

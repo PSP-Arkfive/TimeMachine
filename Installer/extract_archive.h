@@ -2,7 +2,7 @@
 #define TM_EXTRACT_ARCHIVE_H
 
 enum ArchiveType { ARCHIVE_CFW, ARCHIVE_TM, ARCHIVE_CIPL, ARCHIVE_ARK, ARCHIVE_CFW_401,
-                   ARCHIVE_CFW_420 };
+                   ARCHIVE_CFW_420, ARCHIVE_CFW_421 };
 
 #define CFW401_REQUIRED_FILE_COUNT 12
 
@@ -105,17 +105,18 @@ static int extractArchive(const char *archive, const char *dest_path,
                     type == ARCHIVE_CIPL ? ciplFileIndex(filename, model) :
                     type == ARCHIVE_ARK ? arkFileIndex(filename) :
                     type == ARCHIVE_CFW_401 ? cfw401FileIndex(filename, model) :
-                    type == ARCHIVE_CFW_420 ? cfw420FileIndex(filename, model) :
+                    (type == ARCHIVE_CFW_420 || type == ARCHIVE_CFW_421) ? cfw420FileIndex(filename, model) :
                     -1;
-        if ((type == ARCHIVE_CFW_401 || type == ARCHIVE_CFW_420) && index >= 0 && index < 4) {
+        if ((type == ARCHIVE_CFW_401 || type == ARCHIVE_CFW_420 || type == ARCHIVE_CFW_421) && index >= 0 && index < 4) {
             unsigned int header[2];
             if (filesize < 64 || sceIoRead(fdr, header, sizeof(header)) != sizeof(header) ||
                 header[0] != 0x0F803001 ||
-                header[1] != (type == ARCHIVE_CFW_401 ? 0x04000110 : 0x04020010) ||
+                header[1] != (type == ARCHIVE_CFW_401 ? 0x04000110 :
+                              type == ARCHIVE_CFW_421 ? 0x04020110 : 0x04020010) ||
                 sceIoLseek(fdr, position, PSP_SEEK_SET) != position)
                 goto done;
         }
-        if ((type == ARCHIVE_TM || type == ARCHIVE_CFW_420) && index < 0) {
+        if ((type == ARCHIVE_TM || type == ARCHIVE_CFW_420 || type == ARCHIVE_CFW_421) && index < 0) {
             if (sceIoLseek(fdr, filesize, PSP_SEEK_CUR) != position + filesize)
                 goto done;
         } else {
@@ -151,6 +152,7 @@ static int extractArchive(const char *archive, const char *dest_path,
     if (type == ARCHIVE_CFW ||
         (type == ARCHIVE_CFW_401 && found == (1U << CFW401_REQUIRED_FILE_COUNT) - 1) ||
         (type == ARCHIVE_CFW_420 && found == (1U << CFW420_REQUIRED_FILE_COUNT) - 1) ||
+        (type == ARCHIVE_CFW_421 && found == (1U << CFW420_REQUIRED_FILE_COUNT) - 1) ||
         (type == ARCHIVE_TM && found == (1U << TM_PSP_FILE_COUNT) - 1) ||
         (type == ARCHIVE_CIPL && found == (1U << CIPL_REQUIRED_FILE_COUNT) - 1) ||
         (type == ARCHIVE_ARK && found == (1U << ARK_REQUIRED_FILE_COUNT) - 1))

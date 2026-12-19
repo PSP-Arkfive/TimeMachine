@@ -331,11 +331,12 @@ static int extractEntry(SceUID input, const ZipEntry *entry,
     return result;
 }
 
-int extractFirmware420Zip(const char *archive_path, const char *destination,
-                          char *error, size_t error_size,
-                          Firmware420ZipProgressCallback progress_callback)
+int extractFirmwareZip(const char *archive_path, const char *destination, const char *version,
+                       char *error, size_t error_size,
+                       Firmware420ZipProgressCallback progress_callback)
 {
-    const char *message = "Could not open 4.20 ZIP";
+    int is421 = strcmp(version, "4.21") == 0;
+    const char *message = is421 ? "Could not open 4.21 ZIP" : "Could not open 4.20 ZIP";
     SceUID input = sceIoOpen(archive_path, PSP_O_RDONLY, 0);
     ZipEntry *entries = NULL;
     int result = -1;
@@ -344,16 +345,16 @@ int extractFirmware420Zip(const char *archive_path, const char *destination,
     SceOff size = sceIoLseek(input, 0, PSP_SEEK_END);
     uint32_t directory_offset, directory_size;
     unsigned int count;
-    message = "Invalid 4.20 ZIP directory";
+    message = is421 ? "Invalid 4.21 ZIP directory" : "Invalid 4.20 ZIP directory";
     int directory_result = findDirectory(input, size, &directory_offset, &directory_size, &count);
     if (directory_result < 0) {
         if (directory_result == -2)
-            message = "Not enough memory for 4.20 ZIP";
+            message = is421 ? "Not enough memory for 4.21 ZIP" : "Not enough memory for 4.20 ZIP";
         goto done;
     }
     entries = malloc(count * sizeof(*entries));
     if (!entries) {
-        message = "Not enough memory for 4.20 ZIP";
+        message = is421 ? "Not enough memory for 4.21 ZIP" : "Not enough memory for 4.20 ZIP";
         goto done;
     }
     if (readDirectory(input, directory_offset, directory_size, entries, count) < 0)
@@ -371,15 +372,18 @@ int extractFirmware420Zip(const char *archive_path, const char *destination,
     for (unsigned int i = 0; i < count; i++) {
         if (strcmp(entries[i].name, "flash0/vsh/etc/version.txt") != 0)
             continue;
-        unsigned char version[512];
-        if (entries[i].size >= sizeof(version) ||
-            extractEntry(input, &entries[i], -1, version, 0, 0, NULL) < 0)
+        unsigned char version_data[512];
+        if (entries[i].size >= sizeof(version_data) ||
+            extractEntry(input, &entries[i], -1, version_data, 0, 0, NULL) < 0)
             goto done;
-        version[entries[i].size] = '\0';
-        if (strncmp((const char *)version, "release:4.20:", 13) != 0)
+        version_data[entries[i].size] = '\0';
+        char expected[32];
+        int length = snprintf(expected, sizeof(expected), "release:%s:", version);
+        if (length < 0 || (size_t)length >= sizeof(expected) ||
+            strncmp((const char *)version_data, expected, length) != 0)
             goto done;
     }
-    message = "Failed extracting 4.20 ZIP";
+    message = is421 ? "Failed extracting 4.21 ZIP" : "Failed extracting 4.20 ZIP";
     uint32_t completed = 0;
     for (unsigned int i = 0; i < count; i++) {
         if (!entries[i].flash_file)
@@ -405,7 +409,7 @@ int extractFirmware420Zip(const char *archive_path, const char *destination,
 done:
     free(entries);
     if (sceIoClose(input) < 0 && result == 0) {
-        message = "Could not close 4.20 ZIP";
+        message = is421 ? "Could not close 4.21 ZIP" : "Could not close 4.20 ZIP";
         result = -1;
     }
     if (result == 0 && progress_callback)
@@ -414,4 +418,12 @@ report:
     if (result < 0 && error && error_size)
         snprintf(error, error_size, "%s", message);
     return result;
+}
+
+int extractFirmware420Zip(const char *archive_path, const char *destination,
+                          char *error, size_t error_size,
+                          Firmware420ZipProgressCallback progress_callback)
+{
+    return extractFirmwareZip(archive_path, destination, "4.20",
+                              error, error_size, progress_callback);
 }

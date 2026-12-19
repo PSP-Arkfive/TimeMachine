@@ -3,8 +3,11 @@ PSPDEV = $(shell psp-config --pspdev-path)
 PYTHON = $(shell which python3)
 CFWSDK = $(PSPDEV)/share/psp-cfw-sdk
 TM_FIRMWARE ?= $(notdir $(abspath $(CURDIR)/..))
-ifneq ($(TM_FIRMWARE),420)
-$(error 4.20 requires TM_FIRMWARE=420)
+ifneq ($(TM_FIRMWARE),$(notdir $(abspath $(CURDIR)/..)))
+$(error This target requires TM_FIRMWARE=$(notdir $(abspath $(CURDIR)/..)))
+endif
+ifeq (,$(filter $(TM_FIRMWARE),420 421))
+$(error This target requires TM_FIRMWARE=420 or 421)
 endif
 
 TARGET = reboot.bin.gz
