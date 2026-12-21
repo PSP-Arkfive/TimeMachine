@@ -173,6 +173,7 @@ char *TM_PATH[TARGET_COUNT] = {
 	[TARGET_502TT_M33] = "ms0:/TM/502TTM33",
 	[TARGET_555TT_M33] = "ms0:/TM/555TTM33",
 	[TARGET_401_M33] = "ms0:/TM/401M33",
+	[TARGET_401TT_M33] = "ms0:/TM/401TTM33",
 	[TARGET_420_M33] = "ms0:/TM/420M33",
 	[TARGET_421_M33] = "ms0:/TM/421M33",
 };
@@ -247,6 +248,7 @@ static const struct {
 	[TARGET_502TT_M33] = { "5.02", "502TT.PBP", "502TT.PBP", "FLASH502TT.M33", "CIPL502TT.M33", 1, 9 },
 	[TARGET_555TT_M33] = { "5.55", "555TT.PBP", "555TT.PBP", "FLASH555TT.M33", "CIPL555TT.M33", 1, 9 },
 	[TARGET_401_M33] = { "4.01", "401.PBP", "401.PBP", "FLASH401.M33", "CIPL401.M33", 1, 9 },
+	[TARGET_401TT_M33] = { "4.01", "401TT.PBP", "401TT.PBP", "FLASH401TT.M33", "CIPL401TT.M33", 1, 9 },
 	[TARGET_420_M33] = { "4.20", "420.ZIP", "420.ZIP", "FLASH420.M33", "CIPL420.M33", 1, 0 },
 	[TARGET_421_M33] = { "4.21", "421.ZIP", "421.ZIP", "FLASH421.M33", "CIPL421.M33", 1, 0 },
 };
@@ -259,7 +261,7 @@ static int isM33Early03g(int target)
 static int isTestingToolTarget(int target)
 {
 	return target == TARGET_660TT_ARK || target == TARGET_502TT_M33 ||
-	       target == TARGET_555TT_M33;
+	       target == TARGET_555TT_M33 || target == TARGET_401TT_M33;
 }
 
 int HasFlashPackage(int target)
@@ -274,6 +276,8 @@ static int targetSupportsModel(int target, int model)
 {
     if (isM33Early03g(target))
         return model == PSP_3000;
+    if (target == TARGET_401TT_M33)
+        return model == PSP_1000;
     return target != TARGET_401_M33 || model == PSP_1000 || model == PSP_2000;
 }
 
@@ -283,6 +287,8 @@ static const char *unsupportedModelMessage(int target)
         return "Unsupported 4.20 PSP model";
     if (target == TARGET_421_M33)
         return "Unsupported 4.21 PSP model";
+    if (target == TARGET_401TT_M33)
+        return "Unsupported 4.01 Testing Tool PSP model";
     return "Unsupported 4.01 PSP model";
 }
 
@@ -513,7 +519,8 @@ int ExtractFlashPackage(void)
     if (selected_firmware == TARGET_150)
         result = ExtractFlash150Package();
     else {
-        enum ArchiveType archive_type = selected_firmware == TARGET_401_M33 ?
+        enum ArchiveType archive_type = (selected_firmware == TARGET_401_M33 ||
+                                        selected_firmware == TARGET_401TT_M33) ?
                                         ARCHIVE_CFW_401 : ARCHIVE_CFW;
         if (isM33Early03g(selected_firmware))
             archive_type = selected_firmware == TARGET_421_M33 ? ARCHIVE_CFW_421 : ARCHIVE_CFW_420;
@@ -1225,7 +1232,8 @@ int ExtractFirmware(void)
 		                                selected_firmware == TARGET_420_M33 ? ARCHIVE_CFW_420 :
 		                                selected_firmware == TARGET_660TT_ARK ?
 		                                ARCHIVE_ARK :
-		                                selected_firmware == TARGET_401_M33 ?
+		                                selected_firmware == TARGET_401_M33 ||
+		                                selected_firmware == TARGET_401TT_M33 ?
 		                                ARCHIVE_CFW_401 : ARCHIVE_CFW;
 		if (extractArchive(cfw_archive, TM_PATH[selected_firmware], archive_type, model, 85, 91) < 0) {
 			vlfGuiMessageDialog("Failed to extract the CFW package.", 1);

@@ -78,10 +78,66 @@ extern int ExtractFlashPackage(void);
 extern int HasFlashPackage(int target);
 int main_menu(void);
 
+#define PACKAGE_MENU_PAGE_SIZE 8
+static int package_menu_page;
+static int package_menu_count;
+
+static int showPackageFirmwareMenu(void);
+static int start_package_firmware_install(int sel);
+int start_firmware_install(int sel);
+
 static int OnPreviousPage(int page) {
 	/* VLF's page-control cancellation must only run once per control. */
 	vlfGuiCancelPreviousPageControl();
 	return main_menu();
+}
+
+static int OnPackageNextPage(int page)
+{
+	(void)page;
+	if (package_menu_page == 0 &&
+	    package_menu_count > PACKAGE_MENU_PAGE_SIZE) {
+		package_menu_page = 1;
+		showPackageFirmwareMenu();
+	}
+	return VLF_EV_RET_NOTHING;
+}
+
+static int OnPackagePreviousPage(int page)
+{
+	(void)page;
+	if (package_menu_page > 0) {
+		package_menu_page = 0;
+		showPackageFirmwareMenu();
+		return VLF_EV_RET_NOTHING;
+	}
+	vlfGuiCancelPreviousPageControl();
+	return main_menu();
+}
+
+static int showPackageFirmwareMenu(void)
+{
+	int start = package_menu_page * PACKAGE_MENU_PAGE_SIZE;
+	int count = package_menu_count - start;
+	if (count > PACKAGE_MENU_PAGE_SIZE)
+		count = PACKAGE_MENU_PAGE_SIZE;
+	if (count < 0)
+		count = 0;
+
+	vlfGuiCancelCentralMenu();
+	vlfGuiCancelPreviousPageControl();
+	vlfGuiCancelNextPageControl();
+	vlfGuiCentralMenu(count, firmware_names + start, 0,
+	                  start_package_firmware_install, 10, 10);
+	vlfGuiPreviousPageControl(OnPackagePreviousPage);
+	if (start + count < package_menu_count)
+		vlfGuiNextPageControl(OnPackageNextPage);
+	return 0;
+}
+
+static int start_package_firmware_install(int sel)
+{
+	return start_firmware_install(package_menu_page * PACKAGE_MENU_PAGE_SIZE + sel);
 }
 
 static int finish_text;
@@ -244,8 +300,15 @@ int firmware_select(int sel) {
 	}
 	vlfGuiCancelNextPageControl();
 	vlfGuiCancelCentralMenu();
-	vlfGuiPreviousPageControl(OnPreviousPage);
-	vlfGuiCentralMenu(firmware_count, firmware_names, 0, start_firmware_install, 10, 10);
+	if (install_mode == INSTALL_MODE_FULL) {
+		vlfGuiPreviousPageControl(OnPreviousPage);
+		vlfGuiCentralMenu(firmware_count, firmware_names, 0,
+		                  start_firmware_install, 10, 10);
+	} else {
+		package_menu_page = 0;
+		package_menu_count = firmware_count;
+		showPackageFirmwareMenu();
+	}
 
 	return 0;
 
