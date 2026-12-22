@@ -735,9 +735,19 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                     if (cbExpanded >= 0xD4)
                         memcpy(&table_input_tag, g_dataOut2 + 0xD0,
                                sizeof(table_input_tag));
+                    int primary_mode =
+                        psarTableMode(firmware_files[selected_firmware].version);
+                    int alternate_mode = primary_mode == 4 && num == 5 ? 5 : -1;
+                    int table_modes_tried = 1;
+                    memcpy(flash_table[num], g_dataOut2, cbExpanded);
                     flash_table_size[num] = pspDecryptTable(
-                        g_dataOut2, g_dataOut, cbExpanded,
-                        psarTableMode(firmware_files[selected_firmware].version));
+                        g_dataOut2, g_dataOut, cbExpanded, primary_mode);
+                    if (flash_table_size[num] <= 0 && alternate_mode >= 0) {
+                        memcpy(g_dataOut2, flash_table[num], cbExpanded);
+                        flash_table_size[num] = pspDecryptTable(
+                            g_dataOut2, g_dataOut, cbExpanded, alternate_mode);
+                        table_modes_tried++;
+                    }
                     if (flash_table_size[num] <= 0 ||
                         flash_table_size[num] > sizeof(flash_table[num])) {
                         u32 table_header = 0;
@@ -768,8 +778,9 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                             continue;
                         }
                         snprintf(firmware_extract_error, sizeof(firmware_extract_error),
-                                 "Table %d decrypt=%d prx=%d size=%d in=%08lX/%08lX out=%08lX/%08lX",
-                                 num, flash_table_size[num], prx_result, cbExpanded,
+                                 "Table %d decrypt=%d prx=%d modes=%d size=%d in=%08lX/%08lX out=%08lX/%08lX",
+                                 num, flash_table_size[num], prx_result,
+                                 table_modes_tried, cbExpanded,
                                  (unsigned long)table_input_header,
                                  (unsigned long)table_input_tag,
                                  (unsigned long)table_header,
