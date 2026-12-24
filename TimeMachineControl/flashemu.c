@@ -131,6 +131,13 @@ static void SetupSceIoIob(SceIoIob *fake_iob, SceIoIob *iob, SceIoDeviceEntry *d
 
 static void BuildPath(char *buf, const char *file)
 {
+    if (tm_path && strcmp(tm_path, "ms0:/TM/401M33") == 0 &&
+        strcmp(file, "/vsh/etc/index.dat") == 0)
+    {
+        if (sceKernelGetModel() == 1)
+            file = "/vsh/etc/index_02g.dat";
+    }
+
     //Copy DC path skipping "ms0:"
     strcpy(buf, &tm_path[4]);
     strcat(buf, file);

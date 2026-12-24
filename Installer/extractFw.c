@@ -135,16 +135,6 @@ static int iplModelMatches(const char *name, const char *version, int model)
     return 0;
 }
 
-static int select401IndexEntry(const char *name, int table, int model)
-{
-    if ((table != 1 && table != 2) ||
-        strcmp(name, "flash0:/vsh/etc/index.dat") != 0)
-        return 1;
-    if (model != 0 && model != 1)
-        return -1;
-    return table == model + 1;
-}
-
 int WriteFile(char *file, void *buf, int size);
 extern int ExtractTM150Package(void);
 extern int ExtractFlash150Package(void);
@@ -793,12 +783,42 @@ static int ExtractPrxs(int cbFile, SceUID fd)
                     if (entry == PSAR_ENTRY_FILE) {
                             if (is_401 && (prefixed_table == 1 || prefixed_table == 2) &&
                                 strcmp(name, "flash0:/vsh/etc/index.dat") == 0) {
-                                int selection = select401IndexEntry(name, prefixed_table,
-                                                                    kuKernelGetModel());
-                                if (selection < 0)
-                                    return failExtractPrxs("Unsupported 4.01 PSP model", selection);
-                                if (!selection)
-                                    continue;
+                                if (prefixed_table == 2) {
+                                    char index_path[256];
+                                    int index_length = snprintf(
+                                        index_path, sizeof(index_path),
+                                        "%s/vsh/etc/index_02g.dat",
+                                        TM_PATH[selected_firmware]);
+                                    if (index_length < 0 ||
+                                        index_length >= (int)sizeof(index_path))
+                                        return failExtractPrxs(
+                                            "02g index path is too long", -1);
+                                    res = WriteFile(index_path, g_dataOut2,
+                                                    cbExpanded);
+                                    if (res != cbExpanded) {
+                                        return failExtractPrxs(
+                                            "Could not save 02g index data",
+                                            res);
+                                    }
+                                } else {
+                                    char index_path[256];
+                                    int index_length = snprintf(
+                                        index_path, sizeof(index_path),
+                                        "%s/vsh/etc/index.dat",
+                                        TM_PATH[selected_firmware]);
+                                    if (index_length < 0 ||
+                                        index_length >= (int)sizeof(index_path))
+                                        return failExtractPrxs(
+                                            "01g index path is too long", -1);
+                                    res = WriteFile(index_path, g_dataOut2,
+                                                    cbExpanded);
+                                    if (res != cbExpanded) {
+                                        return failExtractPrxs(
+                                            "Could not save 01g index data",
+                                            res);
+                                    }
+                                }
+                                continue;
                             }
                             if (strncmp(name, "flash0", 6) == 0) {
                                 if (isM33Early03g(selected_firmware) &&
